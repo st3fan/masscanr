@@ -69,7 +69,7 @@ func TestDevelopmentSeed(t *testing.T) {
 	}
 	for _, plan := range plans {
 		want := wants[targetByID[plan.TargetID].Name]
-		if plan.ArchivedAt == nil || plan.Name != want.plan || plan.Settings.Ports != want.ports {
+		if plan.ArchivedAt != nil || plan.Name != want.plan || plan.Settings.Ports != want.ports {
 			t.Fatalf("unexpected fixture ScanPlan %+v", plan)
 		}
 		if targetByID[plan.TargetID].Name == "PepsiCo" {
@@ -82,7 +82,24 @@ func TestDevelopmentSeed(t *testing.T) {
 				t.Fatalf("expected separate Web and Databases sets, got %v", names)
 			}
 		}
-		preflight := request(app, "POST", "/v1/scan-plans/"+plan.ID+"/preflight", "")
+		path := "/v1/scan-plans/" + plan.ID
+		edit := fmt.Sprintf(`{"data":{"type":"scan-plans","id":%q,"attributes":{"revision":1,"name":%q}}}`, plan.ID, plan.Name+" revised")
+		saved := request(app, "PATCH", path, edit)
+		var updated ScanPlan
+		if err := decodeTestResource(saved.Body.Bytes(), &updated); saved.Code != http.StatusOK || err != nil ||
+			updated.TargetID != plan.TargetID || updated.Revision != 2 || updated.ArchivedAt != nil {
+			t.Fatalf("fixture plan edit: %d %s (%v)", saved.Code, saved.Body, err)
+		}
+		for _, other := range targets {
+			if other.ID != plan.TargetID {
+				move := fmt.Sprintf(`{"data":{"type":"scan-plans","id":%q,"attributes":{"revision":2,"target_id":%q}}}`, plan.ID, other.ID)
+				if response := request(app, "PATCH", path, move); response.Code != http.StatusConflict {
+					t.Fatalf("fixture plan selected a different archived Target: %d %s", response.Code, response.Body)
+				}
+				break
+			}
+		}
+		preflight := request(app, "POST", path+"/preflight", "")
 		if preflight.Code != http.StatusConflict {
 			t.Fatalf("fixture preflight returned %d: %s", preflight.Code, preflight.Body)
 		}

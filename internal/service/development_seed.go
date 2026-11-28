@@ -23,8 +23,8 @@ const (
 	developmentHomeScope     = "192.168.0.0/16"
 )
 
-// Seed the display fixtures already archived so existing preflight and start
-// rules keep their CIDRs out of execution. The caller owns the schema transaction.
+// Seed editable plans and archived targets. Preflight and start rules keep the
+// example CIDRs out of execution. The caller owns the schema transaction.
 func seedDevelopmentData(ctx context.Context, tx pgx.Tx) error {
 	now := time.Now().UTC().Truncate(time.Second)
 	created := now.Add(-72 * time.Hour)
@@ -62,7 +62,7 @@ func seedDevelopmentData(ctx context.Context, tx pgx.Tx) error {
 		settings := DefaultScanPlanSettings()
 		settings.Workers = 1
 		plan := ScanPlan{ID: newID(), TargetID: target.ID, Name: fixture.plan, Revision: 1, Settings: settings,
-			CreatedAt: created, UpdatedAt: now, ArchivedAt: &now}
+			CreatedAt: created, UpdatedAt: now}
 		slices.SortFunc(fixture.portSets, func(a, b PortSet) int { return strings.Compare(a.ID, b.ID) })
 		if err = plan.setPortSets(fixture.portSets); err != nil {
 			return err

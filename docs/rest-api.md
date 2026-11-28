@@ -135,7 +135,9 @@ preflight. An active run keeps its frozen scope and configuration.
 ScanPlan create requires exactly one of `target_id` or `target_name`; update
 accepts at most one. `target_id` remains a UUID, while `target_name` resolves
 the current Target by name. The stored ScanPlan and its responses retain the
-Target UUID. An unknown name returns 404; an archived Target returns 409.
+Target UUID. An unknown name returns 404. Selecting an archived Target returns
+409. A plan already linked to an archived Target can be edited. Preflight and
+start remain blocked until the plan selects an active Target.
 
 | Request | Result |
 | --- | --- |

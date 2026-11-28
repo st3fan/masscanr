@@ -355,7 +355,8 @@ func (s *Store) updateScanPlan(ctx context.Context, plan ScanPlan, revision int6
 		if e != nil {
 			return e
 		}
-		if target.ArchivedAt != nil {
+		// Existing plans are editable while their archived targets block execution.
+		if target.ArchivedAt != nil && target.ID != old.TargetID {
 			return ErrConflict
 		}
 		plan.UpdatedAt = time.Now().UTC()
