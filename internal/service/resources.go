@@ -27,12 +27,17 @@ func (s *Store) CreateTarget(ctx context.Context, name string, inputs []string) 
 	now := time.Now().UTC()
 	target := Target{ID: newID(), Name: strings.TrimSpace(name), Revision: 1, CreatedAt: now, UpdatedAt: now, Entries: entries}
 	err = s.tx(ctx, func(tx pgx.Tx) error {
-		if _, e := tx.Exec(ctx, `INSERT INTO masscanr.targets(id,name,revision,created_at,updated_at) VALUES($1,$2,$3,$4,$5)`, target.ID, target.Name, target.Revision, now, now); e != nil {
-			return targetNameConflict(e)
-		}
-		return writeTargetEntries(ctx, tx, target)
+		return insertTarget(ctx, tx, target)
 	})
 	return target, err
+}
+
+func insertTarget(ctx context.Context, tx pgx.Tx, target Target) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO masscanr.targets(id,name,revision,created_at,updated_at,archived_at) VALUES($1,$2,$3,$4,$5,$6)`,
+		target.ID, target.Name, target.Revision, target.CreatedAt, target.UpdatedAt, target.ArchivedAt); err != nil {
+		return targetNameConflict(err)
+	}
+	return writeTargetEntries(ctx, tx, target)
 }
 
 func targetNameConflict(err error) error {
@@ -238,17 +243,23 @@ func (s *Store) CreateScanPlan(ctx context.Context, name, targetID string, setti
 		if e != nil {
 			return e
 		}
-		data, e := json.Marshal(settings)
-		if e != nil {
-			return e
-		}
-		_, e = tx.Exec(ctx, `INSERT INTO masscanr.scan_plans(id,target_id,name,revision,provider,settings,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, plan.ID, plan.TargetID, plan.Name, plan.Revision, settings.Provider, data, now, now)
-		if e != nil {
-			return e
-		}
-		return writePlanExclusions(ctx, tx, plan)
+		return insertScanPlan(ctx, tx, plan)
 	})
 	return plan, err
+}
+
+func insertScanPlan(ctx context.Context, tx pgx.Tx, plan ScanPlan) error {
+	data, err := json.Marshal(plan.Settings)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO masscanr.scan_plans(id,target_id,name,revision,provider,settings,created_at,updated_at,archived_at)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, plan.ID, plan.TargetID, plan.Name, plan.Revision, plan.Settings.Provider,
+		data, plan.CreatedAt, plan.UpdatedAt, plan.ArchivedAt)
+	if err != nil {
+		return err
+	}
+	return writePlanExclusions(ctx, tx, plan)
 }
 
 func readScanPlan(ctx context.Context, tx pgx.Tx, id string) (ScanPlan, error) {

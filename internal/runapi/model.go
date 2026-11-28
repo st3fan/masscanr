@@ -34,6 +34,7 @@ type Run struct {
 	Active          bool              `json:"active"`
 	Settled         bool              `json:"settled"`
 	StopRequested   bool              `json:"stop_requested"`
+	Sample          bool              `json:"sample,omitempty"`
 	WorkerSnapshots map[string]Worker `json:"worker_snapshots"`
 
 	ID         string                   `json:"id"`

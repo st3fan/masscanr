@@ -34,6 +34,8 @@ services:
       # Keyword DSN plus PGPASSWORD avoids URL-encoding the password.
       DBOS_SYSTEM_DATABASE_URL: host=postgres port=5432 dbname=masscanr user=masscanr sslmode=disable
       PGPASSWORD: ${MASSCANR_POSTGRES_PASSWORD:?Set MASSCANR_POSTGRES_PASSWORD in .env or the environment}
+      # Preview Controller exports PREVIEW_PORT. An explicit setting takes precedence.
+      MASSCANR_DEVELOPMENT_MODE: "${MASSCANR_DEVELOPMENT_MODE:-${PREVIEW_PORT:+true}}"
       VULTR_API_TOKEN: ${VULTR_API_TOKEN:-}
       DIGITALOCEAN_API_TOKEN: ${DIGITALOCEAN_API_TOKEN:-}
       DIGITALOCEAN_SSH_SEED: ${DIGITALOCEAN_SSH_SEED:-}

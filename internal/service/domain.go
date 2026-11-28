@@ -170,4 +170,5 @@ type ScanResult struct {
 	Selector     string     `json:"selector,omitempty"`
 	OriginPrefix string     `json:"origin_prefix,omitempty"`
 	Coverage     string     `json:"coverage"`
+	Sample       bool       `json:"sample,omitempty"`
 }

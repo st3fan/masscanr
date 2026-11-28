@@ -18,6 +18,7 @@ import { PageHeader } from '@/components/layout'
 import { useCursorPagination } from '@/components/pagination'
 import { ErrorState, LoadingState } from '@/components/states'
 import { TargetLink } from '@/components/target-link'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
@@ -36,9 +37,15 @@ const columns: ColumnDef<ScanRun>[] = [
   },
   {
     header: 'Status',
-    cell: ({ row }) => (
-      <StatusBadge phase={row.original.attributes.phase} active={row.original.attributes.active} />
-    ),
+    cell: ({ row }) => {
+      const { phase, active, sample } = row.original.attributes
+      return (
+        <div className="flex items-center gap-2">
+          <StatusBadge phase={phase} active={active} />
+          {sample && <Badge variant="outline">Sample</Badge>}
+        </div>
+      )
+    },
   },
   {
     header: 'Scan plan',
@@ -187,7 +194,7 @@ export function RunDetailPage() {
   const totalShards = a.summary.ShardCount || a.preflight.shard_count
   const completedShards = a.summary.CompletedShards
   const shardPercent = totalShards > 0 ? (100 * completedShards) / totalShards : 0
-  const canExport = !a.active && a.settled && a.summary.ScanOutcome === 'complete'
+  const canExport = !a.sample && !a.active && a.settled && a.summary.ScanOutcome === 'complete'
   async function download(format: ExportFormat) {
     setDownloading(format)
     setDownloadError(null)
@@ -202,7 +209,7 @@ export function RunDetailPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Scan run"
+        eyebrow={a.sample ? 'Sample scan run' : 'Scan run'}
         title={run.id}
         description={`Created ${formatTime(a.created_at)} · ${a.active ? 'Active' : 'Settled'}`}
         action={<StatusBadge phase={a.phase} active={a.active} />}
@@ -252,11 +259,13 @@ export function RunDetailPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            {canExport
-              ? 'Download the saved results for this completed run.'
-              : a.active
-                ? 'Downloads become available after the scan completes.'
-                : 'A complete export is unavailable for this run. Positive findings may exist, but they do not establish complete coverage.'}
+            {a.sample
+              ? 'Sample results are available in the dashboard.'
+              : canExport
+                ? 'Download the saved results for this completed run.'
+                : a.active
+                  ? 'Downloads become available after the scan completes.'
+                  : 'A complete export is unavailable for this run. Positive findings may exist, but they do not establish complete coverage.'}
           </p>
           <div className="flex flex-wrap gap-2">
             {(['csv', 'jsonl'] as const).map((format) => (

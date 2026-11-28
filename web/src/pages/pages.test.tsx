@@ -61,6 +61,35 @@ it('explains that missing results do not imply closed ports', async () => {
   expect(screen.getByText(/does not establish that ports are closed/i)).toBeTruthy()
 })
 
+it('identifies a seeded finding as sample data', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      respond({
+        data: [
+          {
+            type: 'scan-results',
+            id: 'sample-result',
+            attributes: {
+              ip: '192.168.1.12',
+              port: 5432,
+              protocol: 'tcp',
+              run_id: 'run-1',
+              observations: 1,
+              coverage: 'partial',
+              sample: true,
+            },
+          },
+        ],
+      }),
+    ),
+  )
+  renderPage(<ResultsPage />)
+  const row = await screen.findByRole('row', { name: /192\.168\.1\.12/ })
+  expect(within(row).getByText('Sample')).toBeTruthy()
+  expect(within(row).getByRole('link').getAttribute('href')).toBe('/runs/run-1')
+})
+
 const run = {
   type: 'runs',
   id: 'run-1',
@@ -99,6 +128,21 @@ function renderRunDetail() {
     </QueryClientProvider>,
   )
 }
+
+it('identifies a seeded run and disables artifact downloads', async () => {
+  const sample = { ...run, attributes: { ...run.attributes, sample: true } }
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockImplementation((path: string) =>
+        Promise.resolve(respond({ data: path.includes('/workers') ? [] : sample })),
+      ),
+  )
+  renderRunDetail()
+  expect(await screen.findByText('Sample scan run')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Download CSV' }).hasAttribute('disabled')).toBe(true)
+})
 
 it('offers CSV and JSONL for a completed run and shows a missing-file error', async () => {
   vi.stubGlobal(

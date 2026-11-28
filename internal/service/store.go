@@ -72,6 +72,10 @@ func (s *Store) ListRuns(ctx context.Context, f RunFilter) ([]Run, error) {
 
 // Open initializes fresh databases and upgrades supported development schemas.
 func Open(ctx context.Context, url string) (*Store, error) {
+	return openStore(ctx, url, false)
+}
+
+func openStore(ctx context.Context, url string, developmentMode bool) (*Store, error) {
 	pool, err := pgxpool.New(ctx, url)
 	if err != nil {
 		return nil, fmt.Errorf("invalid database configuration")
@@ -79,8 +83,11 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	store := &Store{Pool: pool}
 	err = store.tx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS masscanr;
-CREATE TABLE IF NOT EXISTS masscanr.version (version integer PRIMARY KEY);
-INSERT INTO masscanr.version SELECT 9 WHERE NOT EXISTS (SELECT 1 FROM masscanr.version);`); err != nil {
+CREATE TABLE IF NOT EXISTS masscanr.version (version integer PRIMARY KEY);`); err != nil {
+			return err
+		}
+		initialized, err := tx.Exec(ctx, `INSERT INTO masscanr.version SELECT 9 WHERE NOT EXISTS (SELECT 1 FROM masscanr.version)`)
+		if err != nil {
 			return err
 		}
 		var count, version int
@@ -132,7 +139,13 @@ UPDATE masscanr.version SET version=7;`); err != nil {
 				return err
 			}
 		}
-		return initDomainSchema(ctx, tx)
+		if err := initDomainSchema(ctx, tx); err != nil {
+			return err
+		}
+		if developmentMode && initialized.RowsAffected() == 1 {
+			return seedDevelopmentData(ctx, tx)
+		}
+		return nil
 	})
 	if err != nil {
 		pool.Close()

@@ -10,6 +10,16 @@ import (
 
 func testStore(t testing.TB) *Store {
 	t.Helper()
+	s, err := Open(t.Context(), testDatabaseURL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Pool.Close)
+	return s
+}
+
+func testDatabaseURL(t testing.TB) string {
+	t.Helper()
 	url := os.Getenv("MASSCANR_TEST_POSTGRES")
 	if url == "" {
 		t.Skip("set MASSCANR_TEST_POSTGRES to an admin database DSN for disposable PostgreSQL tests")
@@ -36,14 +46,7 @@ func testStore(t testing.TB) *Store {
 	if e != nil {
 		t.Fatal(e)
 	}
-	cfg.Database = name
-	// ConnString retains the original DSN, so append an explicit database override.
-	s, e := Open(ctx, cfg.ConnString()+" dbname="+name)
-	if e != nil {
-		t.Fatal(e)
-	}
-	t.Cleanup(s.Pool.Close)
-	return s
+	return cfg.ConnString() + " dbname=" + name
 }
 func TestDefinitionValidation(t *testing.T) {
 	d := Defaults()
