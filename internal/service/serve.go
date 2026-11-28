@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/dbos-inc/dbos-transact-golang/dbos"
@@ -49,7 +50,14 @@ func Serve(ctx context.Context, args []string, out io.Writer) (result error) {
 	if url == "" {
 		return fmt.Errorf("DBOS_SYSTEM_DATABASE_URL is required")
 	}
-	s, e := Open(ctx, url)
+	var developmentMode bool
+	if value := os.Getenv("MASSCANR_DEVELOPMENT_MODE"); value != "" {
+		developmentMode, e = strconv.ParseBool(value)
+		if e != nil {
+			return fmt.Errorf("MASSCANR_DEVELOPMENT_MODE must be a boolean")
+		}
+	}
+	s, e := openStore(ctx, url, developmentMode)
 	if e != nil {
 		return fmt.Errorf("database initialization failed")
 	}

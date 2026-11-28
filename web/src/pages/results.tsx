@@ -32,12 +32,15 @@ const columns: ColumnDef<ScanResult>[] = [
   {
     header: 'Run',
     cell: ({ row }) => (
-      <Link
-        to={`/runs/${row.original.attributes.run_id}`}
-        className="font-mono text-primary hover:underline"
-      >
-        {row.original.attributes.run_id.slice(0, 12)}…
-      </Link>
+      <div className="flex items-center gap-2">
+        <Link
+          to={`/runs/${row.original.attributes.run_id}`}
+          className="font-mono text-primary hover:underline"
+        >
+          {row.original.attributes.run_id.slice(0, 12)}…
+        </Link>
+        {row.original.attributes.sample && <Badge variant="outline">Sample</Badge>}
+      </div>
     ),
     enableSorting: false,
   },

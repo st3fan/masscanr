@@ -2684,6 +2684,7 @@ export interface operations {
                                 error?: string;
                                 phase: string;
                                 preflight: components["schemas"]["runapiPreflight"];
+                                sample?: boolean;
                                 scan_plan_id?: string;
                                 settled: boolean;
                                 /** Format: int64 */
@@ -3056,6 +3057,7 @@ export interface operations {
                                 error?: string;
                                 phase: string;
                                 preflight: components["schemas"]["runapiPreflight"];
+                                sample?: boolean;
                                 scan_plan_id?: string;
                                 settled: boolean;
                                 /** Format: int64 */
@@ -4042,6 +4044,7 @@ export interface operations {
                                 error?: string;
                                 phase: string;
                                 preflight: components["schemas"]["runapiPreflight"];
+                                sample?: boolean;
                                 scan_plan_id?: string;
                                 settled: boolean;
                                 /** Format: int64 */
@@ -6463,6 +6466,7 @@ export interface operations {
                                 error?: string;
                                 phase: string;
                                 preflight: components["schemas"]["runapiPreflight"];
+                                sample?: boolean;
                                 scan_plan_id?: string;
                                 settled: boolean;
                                 /** Format: int64 */
@@ -6862,6 +6866,7 @@ export interface operations {
                                 error?: string;
                                 phase: string;
                                 preflight: components["schemas"]["runapiPreflight"];
+                                sample?: boolean;
                                 scan_plan_id?: string;
                                 settled: boolean;
                                 /** Format: int64 */
@@ -7199,6 +7204,7 @@ export interface operations {
                                 port: number;
                                 protocol: string;
                                 run_id: string;
+                                sample?: boolean;
                                 selector?: string;
                                 target_id: string;
                             };

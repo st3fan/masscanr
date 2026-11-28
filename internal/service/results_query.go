@@ -55,7 +55,8 @@ func (s *Store) ListScanResults(ctx context.Context, filter ResultFilter) ([]Sca
 	if filter.Sort != "" && filter.Sort != "ip" && filter.Sort != "-ip" && filter.Sort != "port" && filter.Sort != "-port" {
 		return nil, fmt.Errorf("sort must be ip, -ip, port, or -port")
 	}
-	query := `SELECT r.run_id,r.target_id,host(r.ip),r.port,r.protocol,r.first_seen::text,r.last_seen::text,r.observations::text,r.selector,r.origin_prefix,run.result_state
+	query := `SELECT r.run_id,r.target_id,host(r.ip),r.port,r.protocol,r.first_seen::text,r.last_seen::text,r.observations::text,r.selector,r.origin_prefix,
+run.result_state,COALESCE(run.data->'sample' = 'true'::jsonb, false)
 FROM masscanr.scan_results r JOIN masscanr.runs run ON run.id=r.run_id WHERE true`
 	args := []any{}
 	add := func(value any) string {
@@ -119,7 +120,8 @@ FROM masscanr.scan_results r JOIN masscanr.runs run ON run.id=r.run_id WHERE tru
 		var result ScanResult
 		var ipText, first, last, count string
 		var port int
-		if err = rows.Scan(&result.RunID, &result.TargetID, &ipText, &port, &result.Protocol, &first, &last, &count, &result.Selector, &result.OriginPrefix, &result.Coverage); err != nil {
+		if err = rows.Scan(&result.RunID, &result.TargetID, &ipText, &port, &result.Protocol, &first, &last, &count,
+			&result.Selector, &result.OriginPrefix, &result.Coverage, &result.Sample); err != nil {
 			return nil, err
 		}
 		result.IP, err = netip.ParseAddr(ipText)
