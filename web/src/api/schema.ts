@@ -351,6 +351,23 @@ export interface paths {
         patch: operations["updateTarget"];
         trace?: never;
     };
+    "/v1/vm-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List recorded cloud VMs across scan runs */
+        get: operations["listVMHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9147,6 +9164,328 @@ export interface operations {
                             /** @constant */
                             type: "targets";
                         };
+                        links?: {
+                            [key: string]: unknown;
+                        };
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "400"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "404"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "406"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "409"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "413"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "415"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "422"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "500"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "502"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "503"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    listVMHistory: {
+        parameters: {
+            query?: {
+                limit?: number;
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JSON:API resource document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "attributes": {
+                     *             "cleanup": "",
+                     *             "first_seen_at": null,
+                     *             "image": "",
+                     *             "instance_id": "",
+                     *             "instance_type": "",
+                     *             "ip": "",
+                     *             "last_seen_at": null,
+                     *             "provider": "",
+                     *             "region": "",
+                     *             "run_id": "",
+                     *             "slot": null,
+                     *             "state": ""
+                     *           },
+                     *           "id": "example-id",
+                     *           "type": "vm-history"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        data: {
+                            attributes: {
+                                cleanup: string;
+                                /** Format: date-time */
+                                first_seen_at: string | null;
+                                image: string;
+                                instance_id: string;
+                                instance_type: string;
+                                ip: string;
+                                /** Format: date-time */
+                                last_seen_at: string | null;
+                                provider: string;
+                                region: string;
+                                run_id: string;
+                                /** Format: int64 */
+                                slot: number | null;
+                                state: string;
+                            };
+                            id: string;
+                            links?: {
+                                [key: string]: unknown;
+                            };
+                            relationships?: {
+                                [key: string]: unknown;
+                            };
+                            /** @constant */
+                            type: "vm-history";
+                        }[];
                         links?: {
                             [key: string]: unknown;
                         };

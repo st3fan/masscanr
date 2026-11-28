@@ -31,6 +31,9 @@ const PlanDetailPage = lazy(() =>
 )
 const RunsPage = lazy(() => import('@/pages/runs').then((m) => ({ default: m.RunsPage })))
 const RunDetailPage = lazy(() => import('@/pages/runs').then((m) => ({ default: m.RunDetailPage })))
+const VMHistoryPage = lazy(() =>
+  import('@/pages/vm-history').then((m) => ({ default: m.VMHistoryPage })),
+)
 const ResultsPage = lazy(() => import('@/pages/results').then((m) => ({ default: m.ResultsPage })))
 const PatternsPage = lazy(() =>
   import('@/pages/patterns').then((m) => ({ default: m.PatternsPage })),
@@ -75,6 +78,7 @@ export function App() {
                 <Route path="scan-plans/:id" element={<PlanDetailPage />} />
                 <Route path="runs" element={<RunsPage />} />
                 <Route path="runs/:id" element={<RunDetailPage />} />
+                <Route path="vm-history" element={<VMHistoryPage />} />
                 <Route path="results" element={<ResultsPage />} />
                 <Route path="patterns" element={<PatternsPage />} />
                 <Route

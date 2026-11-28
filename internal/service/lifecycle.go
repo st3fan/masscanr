@@ -214,6 +214,9 @@ func (m *Manager) prepareShardContinuation(ctx context.Context, r Run) error {
 			worker.AssignedShards = (state.Header.Config.ShardCount-uint64(slot))/uint64(state.Header.Config.Workers) + 1
 			worker.CompletedShards = completedBySlot[slot]
 			if id := state.SlotInstance(slot); id != "" {
+				if worker.ID != id {
+					worker.IP = ""
+				}
 				worker.ID = id
 			}
 			worker.Cleanup = "shutdown"

@@ -245,6 +245,7 @@ func (m *Manager) Routes(a *API, app *fiber.App) {
 		return respond(c, 200, v)
 	})
 	a.register("GET", "/v1/runs/:id/workers", "listRunWorkers", "List physical worker instances for a run", RunWorker{}, m.listRunWorkers)
+	a.register("GET", vmHistoryPath, "listVMHistory", "List recorded cloud VMs across scan runs", VMHistoryEntry{}, m.listVMHistory)
 	a.register("GET", "/v1/runs/:id/inspection", "inspectRun", "Inspect saved run journal", inspection{}, artifacts.inspect)
 	a.register("GET", "/v1/runs/:id/exports/:format", "exportRun", "Download a complete export", nil, artifacts.export)
 	a.register("GET", "/v1/scan-plans/:id/runs", "listScanPlanRuns", "List runs for a scan plan", Run{}, a.listPlanRuns)

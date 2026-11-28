@@ -30,6 +30,11 @@ export const queries = {
       queryKey: ['run-workers', id, limit, after],
       queryFn: ({ signal }) => api.runWorkers(id, { limit, after }, signal),
     }),
+  vmHistory: (limit = 100, after?: string) =>
+    queryOptions({
+      queryKey: ['vm-history', limit, after],
+      queryFn: ({ signal }) => api.vmHistory({ limit, after }, signal),
+    }),
   results: (params: Record<string, string | number | undefined>) =>
     queryOptions({
       queryKey: ['results', params],

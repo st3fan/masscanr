@@ -44,3 +44,14 @@ export function formatTime(value?: string) {
   const date = new Date(value)
   return Number.isNaN(date.valueOf()) ? 'Unknown' : date.toLocaleString()
 }
+
+export function providerName(provider: string) {
+  switch (provider) {
+    case 'digitalocean':
+      return 'DigitalOcean'
+    case 'vultr':
+      return 'Vultr'
+    default:
+      return provider || 'Unknown'
+  }
+}

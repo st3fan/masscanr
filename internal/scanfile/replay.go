@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/st3fan/masscanr/internal/scan"
@@ -279,6 +280,16 @@ func transition(a, b Worker) bool {
 // unterminated tail is partial, even when its bytes happen to be valid JSON.
 // Finding callbacks are provisional until Replay returns successfully.
 func Replay(in io.Reader, finding func(Finding) error) (State, error) {
+	return replay(in, finding, nil)
+}
+
+// ReplayWorkers visits validated worker records in journal order. Observations
+// are provisional until replay succeeds and the caller checks the run identity.
+func ReplayWorkers(in io.Reader, worker func(time.Time, Worker)) (State, error) {
+	return replay(in, nil, worker)
+}
+
+func replay(in io.Reader, finding func(Finding) error, worker func(time.Time, Worker)) (State, error) {
 	var s State
 	reader := bufio.NewReaderSize(in, 64<<10)
 	for {
@@ -325,6 +336,9 @@ func Replay(in io.Reader, finding func(Finding) error) (State, error) {
 		}
 		if err := s.Apply(r); err != nil {
 			return s, fmt.Errorf("record %d: %w", s.Seq+1, err)
+		}
+		if r.Worker != nil && worker != nil {
+			worker(r.At, *r.Worker)
 		}
 		if r.Finding != nil && finding != nil {
 			if err := finding(*r.Finding); err != nil {
@@ -433,7 +447,7 @@ func requiredFields(line []byte, schema int) error {
 	if schema == ShardedSchema {
 		spec = map[string][]string{
 			"scan":     {"format", "schema", "run_id", "created_at", "controller_version", "label", "ownership_tag", "config"},
-			"worker":   {"slot", "instance_id", "phase", "cleanup"},
+			"worker":   {"instance_id", "phase", "cleanup"},
 			"attempt":  {"shard", "slot", "number", "instance_id", "phase"},
 			"progress": {"shard", "attempt", "waiting"},
 			"finding":  {"shard", "attempt", "ip", "port", "protocol", "state", "timestamp"},
@@ -447,6 +461,11 @@ func requiredFields(line []byte, schema int) error {
 	payload, err := object(m[kind], keys...)
 	if err != nil {
 		return err
+	}
+	// The writer omits a zero slot for sharded workers found during cleanup.
+	// Apply validates that an unattributed worker is under reconciliation.
+	if schema == ShardedSchema && kind == "worker" && bytes.Equal(bytes.TrimSpace(payload["slot"]), []byte("null")) {
+		return fmt.Errorf("null field slot")
 	}
 	if kind == "scan" {
 		configFields := []string{"targets", "ports", "backend", "seed", "shards", "rate_per_worker", "provider", "region", "instance_type", "timeouts", "output", "exports"}

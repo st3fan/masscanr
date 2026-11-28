@@ -3,9 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, cleanup, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import type { VMHistoryEntry } from '@/api/client'
+import { AppLayout } from '@/components/layout'
 import { TargetsPage } from './targets'
 import { ResultsPage } from './results'
 import { RunDetailPage } from './runs'
+import { VMHistoryPage } from './vm-history'
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/')
@@ -88,6 +91,91 @@ it('identifies a seeded finding as sample data', async () => {
   const row = await screen.findByRole('row', { name: /192\.168\.1\.12/ })
   expect(within(row).getByText('Sample')).toBeTruthy()
   expect(within(row).getByRole('link').getAttribute('href')).toBe('/runs/run-1')
+})
+
+it('shows recorded VMs across runs and follows history pages and scan links', async () => {
+  const attributes = {
+    run_id: 'run-1',
+    instance_id: '1234567',
+    ip: '192.0.2.10',
+    provider: 'digitalocean',
+    region: 'nyc3',
+    instance_type: 's-1vcpu-1gb',
+    image: 'fedora-44-x64',
+    slot: 1,
+    state: 'shutdown',
+    cleanup: 'complete',
+    first_seen_at: '2026-01-01T00:00:00Z',
+    last_seen_at: '2026-01-01T00:15:00Z',
+  }
+  const deleted: VMHistoryEntry = {
+    type: 'vm-history',
+    id: 'run-1/1234567',
+    attributes,
+  }
+  const replacement: VMHistoryEntry = {
+    type: 'vm-history',
+    id: 'run-1/7654321',
+    attributes: { ...attributes, instance_id: '7654321', ip: '192.0.2.11' },
+  }
+  const failed: VMHistoryEntry = {
+    type: 'vm-history',
+    id: 'run-2/vultr-instance',
+    attributes: {
+      ...attributes,
+      run_id: 'run-2',
+      instance_id: 'vultr-instance',
+      ip: '',
+      provider: 'vultr',
+      region: 'atl',
+      instance_type: 'vc2-1c-1gb',
+      image: '',
+      state: 'failed',
+      cleanup: 'incomplete',
+      first_seen_at: null,
+      last_seen_at: null,
+    },
+  }
+  const next = '/v1/vm-history?limit=50&after=second-page'
+  const fetch = vi.fn((path: string) =>
+    Promise.resolve(
+      path === next
+        ? respond({ data: [failed] })
+        : respond({ data: [deleted, replacement], links: { next } }),
+    ),
+  )
+  vi.stubGlobal('fetch', fetch)
+  renderPage(
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route index element={<p>Overview page</p>} />
+        <Route path="vm-history" element={<VMHistoryPage />} />
+        <Route path="runs/run-2" element={<h1>Scan run detail</h1>} />
+      </Route>
+    </Routes>,
+  )
+  await userEvent.click(screen.getByRole('link', { name: 'VM History' }))
+  const row = await screen.findByRole('row', { name: /192\.0\.2\.10/ })
+  expect(within(row).getByText('DigitalOcean')).toBeTruthy()
+  expect(within(row).getByText('nyc3')).toBeTruthy()
+  expect(within(row).getByText('s-1vcpu-1gb')).toBeTruthy()
+  expect(within(row).getByText('fedora-44-x64')).toBeTruthy()
+  expect(within(row).getByText('complete')).toBeTruthy()
+  expect(within(row).getByRole('link', { name: 'View scan run run-1' })).toHaveProperty(
+    'pathname',
+    '/runs/run-1',
+  )
+  expect(screen.getByRole('row', { name: /192\.0\.2\.11/ })).toBeTruthy()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+  const failedRow = await screen.findByRole('row', { name: /vultr-instance/ })
+  expect(fetch).toHaveBeenCalledWith(next, expect.anything())
+  expect(within(failedRow).getAllByRole('cell')[0].textContent).toBe('Unknown')
+  expect(within(failedRow).getByText('Vultr')).toBeTruthy()
+  expect(within(failedRow).getByText('incomplete')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Next' }).hasAttribute('disabled')).toBe(true)
+  await userEvent.click(within(failedRow).getByRole('link', { name: 'View scan run run-2' }))
+  expect(await screen.findByRole('heading', { name: 'Scan run detail' })).toBeTruthy()
 })
 
 const run = {

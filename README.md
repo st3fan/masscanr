@@ -17,6 +17,11 @@ The server has no built-in authentication; keep the dashboard on loopback or a
 private listener. See [frontend development](docs/frontend.md) for local build,
 API type generation, test commands, and component conventions.
 
+**VM History** lists recorded cloud VMs across scan runs, including deleted and
+replacement instances. Each row links to its run and shows the last known public
+IP and available provider details. The controller reads retained run journals in
+the background, so older entries can appear after the dashboard is available.
+
 ### Running locally with Docker Compose
 
 Requires Docker Engine/Desktop with Docker Compose v2 or newer. From the

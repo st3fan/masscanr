@@ -100,6 +100,9 @@ CREATE TABLE IF NOT EXISTS masscanr.runs (
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_run ON masscanr.runs(active) WHERE active;
 CREATE INDEX IF NOT EXISTS runs_target ON masscanr.runs(target_id, id);
 CREATE INDEX IF NOT EXISTS runs_scan_plan ON masscanr.runs(scan_plan_id, id);
+ALTER TABLE masscanr.runs ADD COLUMN IF NOT EXISTS vm_history_retry_at timestamptz NOT NULL DEFAULT '-infinity';
+CREATE INDEX IF NOT EXISTS vm_history_import_queue ON masscanr.runs(vm_history_retry_at, id)
+    WHERE NOT active AND vm_history_retry_at <> 'infinity';
 CREATE TABLE IF NOT EXISTS masscanr.run_worker_slots (
     run_id text NOT NULL REFERENCES masscanr.runs(id),
     slot integer NOT NULL CHECK (slot > 0),
@@ -124,6 +127,20 @@ CREATE TABLE IF NOT EXISTS masscanr.run_workers (
     FOREIGN KEY (run_id, slot) REFERENCES masscanr.run_worker_slots(run_id, slot)
 );
 CREATE INDEX IF NOT EXISTS run_workers_slot ON masscanr.run_workers(run_id, slot, created_at);
+CREATE INDEX IF NOT EXISTS run_workers_history ON masscanr.run_workers(created_at DESC, run_id DESC, instance_id DESC);
+CREATE TABLE IF NOT EXISTS masscanr.vm_history_evidence (
+    run_id text NOT NULL REFERENCES masscanr.runs(id),
+    instance_id text NOT NULL,
+    slot integer,
+    ip text NOT NULL,
+    state text NOT NULL,
+    cleanup text NOT NULL,
+    first_seen_at timestamptz,
+    last_seen_at timestamptz,
+    sort_at timestamptz NOT NULL,
+    PRIMARY KEY (run_id, instance_id)
+);
+CREATE INDEX IF NOT EXISTS vm_history_evidence_order ON masscanr.vm_history_evidence(sort_at DESC, run_id DESC, instance_id DESC);
 CREATE TABLE IF NOT EXISTS masscanr.run_shards (
     run_id text NOT NULL REFERENCES masscanr.runs(id),
     shard_index bigint NOT NULL CHECK (shard_index > 0),

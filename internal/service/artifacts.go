@@ -71,6 +71,14 @@ func (r contextReader) Read(p []byte) (int, error) {
 	return r.Reader.Read(p)
 }
 
+func journalPath(dir, id, recorded string) (string, bool) {
+	if parsed, err := uuid.Parse(id); err != nil || parsed.String() != id || recorded == "" {
+		return "", false
+	}
+	path := filepath.Join(dir, id+".scan")
+	return path, filepath.Clean(recorded) == filepath.Clean(path)
+}
+
 func (a artifactAPI) runJournal(ctx context.Context, id string) (string, scanfile.State, int, string) {
 	if parsed, err := uuid.Parse(id); err != nil || parsed.String() != id {
 		return "", scanfile.State{}, 404, "run not found"
@@ -82,8 +90,8 @@ func (a artifactAPI) runJournal(ctx context.Context, id string) (string, scanfil
 		}
 		return "", scanfile.State{}, 500, "internal error"
 	}
-	path := filepath.Join(a.dir, id+".scan")
-	if run.Artifact == "" || filepath.Clean(run.Artifact) != filepath.Clean(path) {
+	path, ok := journalPath(a.dir, id, run.Artifact)
+	if !ok {
 		return "", scanfile.State{}, 409, "run journal unavailable"
 	}
 	f, err := openArtifact(path)

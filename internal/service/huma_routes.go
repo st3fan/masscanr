@@ -95,7 +95,7 @@ func (a *API) register(method, path, operationID, summary string, model any, han
 			op.Parameters = append(op.Parameters, p)
 		}
 	}
-	if operationID == "listScanPlanRuns" || operationID == "listTargets" || operationID == "listExclusions" || operationID == "listScanPlans" || operationID == "listRunWorkers" {
+	if operationID == "listScanPlanRuns" || operationID == "listTargets" || operationID == "listExclusions" || operationID == "listScanPlans" || operationID == "listRunWorkers" || operationID == "listVMHistory" {
 		op.Parameters = append(op.Parameters, &huma.Param{Name: "limit", In: "query", Schema: &huma.Schema{Type: "integer", Minimum: floatPtr(1), Maximum: floatPtr(1000)}}, &huma.Param{Name: "after", In: "query", Schema: &huma.Schema{Type: "string"}})
 	}
 	if operationID == "listScanResults" {
@@ -249,6 +249,8 @@ func resourceTypeForPath(path, operationID string) string {
 		return "inspections"
 	case "listRunWorkers":
 		return "run-workers"
+	case "listVMHistory":
+		return "vm-history"
 	}
 	if strings.Contains(path, "/runs") || strings.HasSuffix(path, "/start") || strings.HasSuffix(path, "/stop") {
 		return "runs"
