@@ -24,8 +24,8 @@ You can also describe new work naturally, such as “Let's work on target exclus
 **Where information lives:**
 - `OBJECTIVE.md` in Git describes *why the project exists* and its enduring direction.
 - `TECHNOLOGY.md` in Git records the chosen stack, technology preferences, reasoning, and open constraints; bootstrap discusses these choices with you first.
-- GitHub Issue **bodies** contain the current intent, plans, decisions, and acceptance criteria; native sub-issues break up outcomes.
-- GitHub labels classify Issues, Projects track status, PRs/stacks carry code review, and the Wiki holds reusable architectural knowledge.
+- GitHub Issue **bodies** contain the current intent, plans, decisions, acceptance criteria, progress, and blockers. Native sub-issues break work into distinct outcomes.
+- GitHub labels classify Issues. Linked PRs and PR stacks carry code review, and the Wiki holds reusable architectural knowledge.
 - `AGENTS.md` contains project-specific agent safeguards; `VERSIONS.md` (if present) defines the project's independent release rules.
 
 **Resuming:** give Codex the Issue number: `$sdlc intent Continue #123: read the Issue body, sub-issues, linked PRs and current status before proposing a next step.`
