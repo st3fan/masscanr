@@ -107,6 +107,16 @@ func Serve(ctx context.Context, args []string, out io.Writer) (result error) {
 	if e != nil {
 		return e
 	}
+	historyCtx, stopHistory := context.WithCancel(ctx)
+	historyDone := make(chan struct{})
+	go func() {
+		defer close(historyDone)
+		s.runVMHistoryImport(historyCtx, *dir)
+	}()
+	defer func() {
+		stopHistory()
+		<-historyDone
+	}()
 	done := make(chan error, 1)
 	go func() { done <- srv.Listener(ln) }()
 	fmt.Fprintln(out, "Listening on", ln.Addr())

@@ -10,6 +10,7 @@ import {
   Menu,
   Moon,
   Radar,
+  Server,
   Sun,
   Target,
   X,
@@ -22,6 +23,7 @@ const navigation = [
   { to: '/targets', label: 'Targets', icon: Target },
   { to: '/scan-plans', label: 'Scan plans', icon: Blocks },
   { to: '/runs', label: 'Scan runs', icon: Activity },
+  { to: '/vm-history', label: 'VM History', icon: Server },
   { to: '/results', label: 'Results', icon: ListFilter },
 ]
 

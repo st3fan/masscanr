@@ -14,6 +14,8 @@ export type ListResults =
   operations['listScanResults']['responses'][200]['content']['application/vnd.api+json']
 export type ListRunWorkers =
   operations['listRunWorkers']['responses'][200]['content']['application/vnd.api+json']
+export type ListVMHistory =
+  operations['listVMHistory']['responses'][200]['content']['application/vnd.api+json']
 export type Target = ListTargets['data'][number]
 export type CreateTargetAttributes =
   operations['createTarget']['requestBody']['content']['application/vnd.api+json']['data']['attributes']
@@ -31,6 +33,7 @@ export type Provider = 'vultr' | 'digitalocean'
 export type ScanRun = ListRuns['data'][number]
 export type ScanResult = ListResults['data'][number]
 export type RunWorker = ListRunWorkers['data'][number]
+export type VMHistoryEntry = ListVMHistory['data'][number]
 export type Collection<T> = {
   data: T[]
   links?: Record<string, unknown>
@@ -318,6 +321,8 @@ export const api = {
     ),
   results: (query?: Record<string, string | number | undefined>, signal?: AbortSignal) =>
     request<ListResults>(url('/v1/scan-results', query), 'scan-results', true, signal),
+  vmHistory: (query?: Record<string, string | number | undefined>, signal?: AbortSignal) =>
+    request<ListVMHistory>(url('/v1/vm-history', query), 'vm-history', true, signal),
 }
 
 export function nextCursor(link: unknown): string | undefined {

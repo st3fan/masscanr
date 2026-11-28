@@ -13,7 +13,7 @@ import {
 } from '@/api/client'
 import { queries } from '@/api/queries'
 import { DataTable } from '@/components/data-table'
-import { MetricCard, StatusBadge, formatTime } from '@/components/domain'
+import { MetricCard, StatusBadge, formatTime, providerName } from '@/components/domain'
 import { PageHeader } from '@/components/layout'
 import { useCursorPagination } from '@/components/pagination'
 import { ErrorState, LoadingState } from '@/components/states'
@@ -64,17 +64,6 @@ const columns: ColumnDef<ScanRun>[] = [
   { header: 'Findings', cell: ({ row }) => row.original.attributes.summary.Found },
   { header: 'Created', cell: ({ row }) => formatTime(row.original.attributes.created_at) },
 ]
-
-function providerName(provider: string) {
-  switch (provider) {
-    case 'digitalocean':
-      return 'DigitalOcean'
-    case 'vultr':
-      return 'Vultr'
-    default:
-      return provider || 'Unknown'
-  }
-}
 
 function instanceURL(provider: string, id: string) {
   if (provider === 'digitalocean' && /^[1-9]\d*$/.test(id)) {
