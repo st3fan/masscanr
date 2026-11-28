@@ -8898,6 +8898,8 @@ export interface operations {
                                 name: string;
                                 /** Format: int64 */
                                 revision: number;
+                                /** @description Seeded example scope for the mock dataset. */
+                                sample?: boolean;
                                 /** Format: date-time */
                                 updated_at: string;
                             };
@@ -9231,6 +9233,8 @@ export interface operations {
                                 name: string;
                                 /** Format: int64 */
                                 revision: number;
+                                /** @description Seeded example scope for the mock dataset. */
+                                sample?: boolean;
                                 /** Format: date-time */
                                 updated_at: string;
                             };
@@ -9538,6 +9542,8 @@ export interface operations {
                                 name: string;
                                 /** Format: int64 */
                                 revision: number;
+                                /** @description Seeded example scope for the mock dataset. */
+                                sample?: boolean;
                                 /** Format: date-time */
                                 updated_at: string;
                             };
@@ -9874,6 +9880,8 @@ export interface operations {
                                 name: string;
                                 /** Format: int64 */
                                 revision: number;
+                                /** @description Seeded example scope for the mock dataset. */
+                                sample?: boolean;
                                 /** Format: date-time */
                                 updated_at: string;
                             };
@@ -10181,6 +10189,8 @@ export interface operations {
                                 name: string;
                                 /** Format: int64 */
                                 revision: number;
+                                /** @description Seeded example scope for the mock dataset. */
+                                sample?: boolean;
                                 /** Format: date-time */
                                 updated_at: string;
                             };
@@ -10517,6 +10527,8 @@ export interface operations {
                                 name: string;
                                 /** Format: int64 */
                                 revision: number;
+                                /** @description Seeded example scope for the mock dataset. */
+                                sample?: boolean;
                                 /** Format: date-time */
                                 updated_at: string;
                             };

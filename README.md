@@ -109,13 +109,13 @@ project. The controller replaces the Compose host port with its own loopback
 mapping; the local scripts continue to use the same file.
 
 Fresh Preview Controller databases start in development mode. That inserts the
-archived Home, PepsiCo, and Bell Targets, editable ScanPlans, and synthetic
+active Home, PepsiCo, and Bell sample Targets, editable ScanPlans, and synthetic
 Home runs, findings, and worker history. Use `MASSCANR_DEVELOPMENT_MODE=false` in the
 private preview configuration to opt out. For native or ordinary Compose
 development, set `MASSCANR_DEVELOPMENT_MODE=true` before the first startup of a
 fresh database. The seed transaction runs once and leaves initialized databases
-alone. The archived Targets keep their example addresses out of execution.
-Choose an active, authorized Target to execute an edited plan.
+alone. Seeded Targets have a Sample label and are available for plan
+configuration. Choose an active, authorized live Target to execute a plan.
 
 For the client, put these settings in this checkout's ignored `.env`, or
 export them in the shell. Exported values take precedence. Keep the token out

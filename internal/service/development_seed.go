@@ -23,8 +23,8 @@ const (
 	developmentHomeScope     = "192.168.0.0/16"
 )
 
-// Seed editable plans and archived targets. Preflight and start rules keep the
-// example CIDRs out of execution. The caller owns the schema transaction.
+// Seed active plans and targets for dashboard testing. Sample targets are
+// explicitly marked so their example CIDRs cannot enter live execution.
 func seedDevelopmentData(ctx context.Context, tx pgx.Tx) error {
 	now := time.Now().UTC().Truncate(time.Second)
 	created := now.Add(-72 * time.Hour)
@@ -55,7 +55,7 @@ func seedDevelopmentData(ctx context.Context, tx pgx.Tx) error {
 			return err
 		}
 		target := Target{ID: newID(), Name: fixture.target, Revision: 1, Entries: entries,
-			CreatedAt: created, UpdatedAt: now, ArchivedAt: &now}
+			CreatedAt: created, UpdatedAt: now, Sample: true}
 		if err = insertTarget(ctx, tx, target); err != nil {
 			return err
 		}

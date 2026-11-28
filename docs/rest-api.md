@@ -137,7 +137,9 @@ accepts at most one. `target_id` remains a UUID, while `target_name` resolves
 the current Target by name. The stored ScanPlan and its responses retain the
 Target UUID. An unknown name returns 404. Selecting an archived Target returns
 409. A plan already linked to an archived Target can be edited. Preflight and
-start remain blocked until the plan selects an active Target.
+start remain blocked until the plan selects an active Target. Development seed
+Targets have `sample:true`. They can be selected in plans, and preflight and
+start reject them for live execution. The seed controls this read-only flag.
 
 | Request | Result |
 | --- | --- |

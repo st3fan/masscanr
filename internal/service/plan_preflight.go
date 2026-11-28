@@ -29,6 +29,9 @@ func (a *API) preflightScanPlan(c fiber.Ctx) error {
 	if target.ArchivedAt != nil {
 		return problem(c, ErrConflict)
 	}
+	if target.Sample {
+		return problem(c, fmt.Errorf("%w: choose an authorized live Target to execute this plan", ErrConflict))
+	}
 	if len(plan.ArchivedPortSetIDs) > 0 {
 		return problem(c, fmt.Errorf("%w: replace the archived Port Sets before executing this plan", ErrConflict))
 	}
@@ -106,7 +109,7 @@ func (a *API) preflightScanPlan(c fiber.Ctx) error {
 		if e != nil {
 			return e
 		}
-		if currentTarget.Revision != target.Revision || currentTarget.ArchivedAt != nil || currentPlan.Revision != plan.Revision || currentPlan.ArchivedAt != nil || currentPlan.TargetID != target.ID || !snapshotsMatchPlan(currentPlan.ExclusionIDs, exclusions) {
+		if currentTarget.Revision != target.Revision || currentTarget.ArchivedAt != nil || currentTarget.Sample || currentPlan.Revision != plan.Revision || currentPlan.ArchivedAt != nil || currentPlan.TargetID != target.ID || !snapshotsMatchPlan(currentPlan.ExclusionIDs, exclusions) {
 			return ErrConflict
 		}
 		if e = validateFrozenPortSets(currentPlan, preflight); e != nil {
@@ -158,7 +161,7 @@ func (s *Store) ReserveScanPlan(ctx context.Context, scanPlanID, preflightID, ke
 		if e != nil {
 			return e
 		}
-		if plan.ArchivedAt != nil || target.ArchivedAt != nil || preflight.ScanPlanID != scanPlanID || preflight.TargetID != target.ID || preflight.TargetRevision != target.Revision || preflight.ScanPlanRevision != plan.Revision || !snapshotsMatchPlan(plan.ExclusionIDs, preflight.Config.Exclusions) || !time.Now().Before(preflight.ExpiresAt) || preflight.RequiresConfirmation && !confirm {
+		if plan.ArchivedAt != nil || target.ArchivedAt != nil || target.Sample || preflight.ScanPlanID != scanPlanID || preflight.TargetID != target.ID || preflight.TargetRevision != target.Revision || preflight.ScanPlanRevision != plan.Revision || !snapshotsMatchPlan(plan.ExclusionIDs, preflight.Config.Exclusions) || !time.Now().Before(preflight.ExpiresAt) || preflight.RequiresConfirmation && !confirm {
 			return ErrConflict
 		}
 		if e = validateFrozenPortSets(plan, preflight); e != nil {

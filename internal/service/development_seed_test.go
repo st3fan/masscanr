@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -44,11 +45,24 @@ func TestDevelopmentSeed(t *testing.T) {
 	}
 	targetByID := make(map[string]Target)
 	for _, target := range targets {
-		if target.ArchivedAt == nil || !slices.Equal(target.Inputs(), wants[target.Name].cidrs) {
+		if target.ArchivedAt != nil || !target.Sample || !slices.Equal(target.Inputs(), wants[target.Name].cidrs) {
 			t.Fatalf("unexpected fixture Target %+v", target)
 		}
-		if _, err = store.CreateScanPlan(ctx, "Attempt to reuse fixture", target.ID, DefaultScanPlanSettings()); !errors.Is(err, ErrConflict) {
-			t.Fatalf("expected archived Target to reject new plans, got %v", err)
+		path := "/v1/targets/" + target.ID
+		clear := fmt.Sprintf(`{"data":{"type":"targets","id":%q,"attributes":{"revision":1,"sample":false}}}`, target.ID)
+		if response := request(app, "PATCH", path, clear); response.Code != http.StatusBadRequest {
+			t.Fatalf("sample marker was writable: %d %s", response.Code, response.Body)
+		}
+		entries, err := json.Marshal(target.Inputs())
+		if err != nil {
+			t.Fatal(err)
+		}
+		edit := fmt.Sprintf(`{"data":{"type":"targets","id":%q,"attributes":{"revision":1,"entries":%s}}}`, target.ID, entries)
+		response := request(app, "PATCH", path, edit)
+		var updated Target
+		if err = decodeTestResource(response.Body.Bytes(), &updated); response.Code != http.StatusOK || err != nil ||
+			updated.ArchivedAt != nil || !updated.Sample || updated.Revision != 2 {
+			t.Fatalf("sample Target edit: %d %s (%v)", response.Code, response.Body, err)
 		}
 		targetByID[target.ID] = target
 	}
@@ -90,19 +104,18 @@ func TestDevelopmentSeed(t *testing.T) {
 			updated.TargetID != plan.TargetID || updated.Revision != 2 || updated.ArchivedAt != nil {
 			t.Fatalf("fixture plan edit: %d %s (%v)", saved.Code, saved.Body, err)
 		}
-		for _, other := range targets {
-			if other.ID != plan.TargetID {
-				move := fmt.Sprintf(`{"data":{"type":"scan-plans","id":%q,"attributes":{"revision":2,"target_id":%q}}}`, plan.ID, other.ID)
-				if response := request(app, "PATCH", path, move); response.Code != http.StatusConflict {
-					t.Fatalf("fixture plan selected a different archived Target: %d %s", response.Code, response.Body)
-				}
-				break
-			}
-		}
 		preflight := request(app, "POST", path+"/preflight", "")
 		if preflight.Code != http.StatusConflict {
 			t.Fatalf("fixture preflight returned %d: %s", preflight.Code, preflight.Body)
 		}
+	}
+
+	reused, err := store.CreateScanPlan(ctx, "Reuse a sample Target", targets[0].ID, DefaultScanPlanSettings())
+	if err != nil || reused.ArchivedAt != nil {
+		t.Fatalf("create plan with sample Target: %+v (%v)", reused, err)
+	}
+	if response := request(app, "POST", "/v1/scan-plans/"+reused.ID+"/preflight", ""); response.Code != http.StatusConflict {
+		t.Fatalf("new plan with sample Target passed preflight: %d %s", response.Code, response.Body)
 	}
 
 	response = request(app, "GET", "/v1/runs", "")
@@ -157,7 +170,7 @@ func TestDevelopmentSeed(t *testing.T) {
 			t.Fatalf("sample finding provenance: %+v", result)
 		}
 	}
-	checkDevelopmentSeedState(t, url, true, 3, 3, 2)
+	checkDevelopmentSeedState(t, url, true, 3, 4, 2)
 }
 
 func TestDevelopmentSeedLeavesInitializedDatabaseAlone(t *testing.T) {
@@ -195,5 +208,25 @@ func checkDevelopmentSeedState(t *testing.T, url string, enabled bool, wantTarge
     (SELECT count(*) FROM masscanr.runs)`).Scan(&targets, &plans, &runs)
 	if err != nil || targets != wantTargets || plans != wantPlans || runs != wantRuns {
 		t.Fatalf("development=%t targets=%d plans=%d runs=%d (%v)", enabled, targets, plans, runs, err)
+	}
+}
+
+func TestSampleTargetCannotReserveLiveRun(t *testing.T) {
+	store := testStore(t)
+	ctx := t.Context()
+	target, err := store.CreateTarget(ctx, "Offline test target", []string{"192.0.2.10/32"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := store.CreateScanPlan(ctx, "Offline test plan", target.ID, DefaultScanPlanSettings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	preflight := portSetPreflight(t, portSetTestApp(store), plan.ID)
+	if _, err := store.Pool.Exec(ctx, `UPDATE masscanr.targets SET sample=true WHERE id=$1`, target.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ReserveScanPlan(ctx, plan.ID, preflight.ID, "sample-target", true); !errors.Is(err, ErrConflict) {
+		t.Fatalf("sample Target allowed a live reservation: %v", err)
 	}
 }
