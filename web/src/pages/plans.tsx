@@ -4,7 +4,14 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError, api, nextCursor, type ScanPlan, type ScanRun } from '@/api/client'
+import {
+  ApiError,
+  api,
+  nextCursor,
+  planPortSetIDs,
+  type ScanPlan,
+  type ScanRun,
+} from '@/api/client'
 import { queries } from '@/api/queries'
 import { DataTable } from '@/components/data-table'
 import { formatTime, providerName, StatusBadge } from '@/components/domain'
@@ -72,7 +79,7 @@ export function PlansPage() {
       <PageHeader
         eyebrow="Scan configuration"
         title="Scan plans"
-        description="Combine a Target, Port Set, and VPS provider in a reusable plan."
+        description="Combine a Target, Port Sets, and a VPS provider in a reusable plan."
         action={
           <Link to="/scan-plans/new" className={buttonVariants({})}>
             <Plus /> Create scan plan
@@ -102,16 +109,15 @@ export function PlansPage() {
   )
 }
 
-function PlanPortSet({ id }: { id: string }) {
-  const query = useQuery({ ...queries.portSet(id), enabled: !!id })
+function PlanPortSet({ id, archived }: { id: string; archived: boolean }) {
+  const query = useQuery(queries.portSet(id))
   const set = query.data?.data
-  if (!id) return 'Unavailable'
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <Link to={`/port-sets/${id}`} className="text-primary hover:underline">
         {set?.attributes.name ?? id}
       </Link>
-      {set?.attributes.archived_at && <Badge variant="secondary">Archived</Badge>}
+      {archived && <Badge variant="secondary">Archived</Badge>}
     </span>
   )
 }
@@ -200,9 +206,19 @@ export function PlanDetailPage() {
   const plan = query.data.data
   const settings = plan.attributes.settings
   const archived = !!plan.attributes.archived_at
+  const archivedPortSetIDs = new Set(plan.attributes.archived_port_set_ids)
   const fields = [
     ['Target', <TargetLink id={plan.attributes.target_id} />],
-    ['Port Set', <PlanPortSet id={plan.attributes.port_set_id} />],
+    [
+      'Port Sets',
+      <ul className="space-y-1">
+        {planPortSetIDs(plan).map((id) => (
+          <li key={id}>
+            <PlanPortSet id={id} archived={archivedPortSetIDs.has(id)} />
+          </li>
+        ))}
+      </ul>,
+    ],
     ['VPS provider', providerName(settings.provider)],
     ['TCP ports', settings.ports],
     ['Backend', settings.backend],

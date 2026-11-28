@@ -53,6 +53,10 @@ export type IncludedResource = {
   relationships?: Record<string, unknown>
 }
 
+export function planPortSetIDs({ attributes }: ScanPlan): string[] {
+  return attributes.port_set_ids ?? (attributes.port_set_id ? [attributes.port_set_id] : [])
+}
+
 export function relatedResources(
   document: { data: unknown; included?: IncludedResource[] },
   resource: { relationships?: Record<string, unknown> },

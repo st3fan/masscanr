@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ApiError,
   api,
+  planPortSetIDs,
   type Provider,
   type ScanPlan,
   type ScanPlanSettings,
@@ -23,7 +24,7 @@ type Draft = {
   name: string
   targetName: string
   backend: string
-  portSetID: string
+  portSetIDs: string[]
   provider: Provider
   region: string
   instanceType: string
@@ -37,7 +38,7 @@ const defaultDraft: Draft = {
   name: '',
   targetName: '',
   backend: 'masscan',
-  portSetID: '',
+  portSetIDs: [],
   provider: 'vultr',
   region: '',
   instanceType: '',
@@ -111,13 +112,14 @@ function PlanForm({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const saved = plan?.attributes.settings
+  const savedPortSetIDs = plan ? planPortSetIDs(plan) : []
   const [draft, setDraft] = useState<Draft>(() =>
     plan && saved
       ? {
           name: plan.attributes.name,
           targetName: target?.attributes.name ?? '',
           backend: saved.backend,
-          portSetID: plan.attributes.port_set_id,
+          portSetIDs: savedPortSetIDs,
           provider: saved.provider as Provider,
           region: saved.region,
           instanceType: saved.instance_type,
@@ -132,7 +134,13 @@ function PlanForm({
   const [conflict, setConflict] = useState(false)
   const targets = useQuery(queries.targets(1000))
   const portSets = useQuery(queries.portSetChoices())
-  const selectedPortSet = portSets.data?.find((item) => item.id === draft.portSetID)
+  const portSetOptions = portSets.data
+    ?.filter((item) => !item.attributes.archived_at || draft.portSetIDs.includes(item.id))
+    .sort((a, b) => a.attributes.name.localeCompare(b.attributes.name))
+  const selectionChanged =
+    !plan ||
+    draft.portSetIDs.length !== savedPortSetIDs.length ||
+    draft.portSetIDs.some((id) => !savedPortSetIDs.includes(id))
   const vultrRegions = useQuery({
     queryKey: ['catalog', 'regions', 'vultr'],
     queryFn: ({ signal }) => api.regions('vultr', signal),
@@ -165,11 +173,26 @@ function PlanForm({
     setDraft((current) => ({ ...current, [key]: value }))
   }
 
+  function togglePortSet(id: string, checked: boolean) {
+    setDraft((current) => ({
+      ...current,
+      portSetIDs: checked
+        ? [...current.portSetIDs, id]
+        : current.portSetIDs.filter((selected) => selected !== id),
+    }))
+  }
+
   const validation = (() => {
     if (!draft.name.trim()) return 'Enter a ScanPlan name.'
     if (!draft.targetName.trim()) return 'Choose an active Target by name.'
-    if (!selectedPortSet || selectedPortSet.attributes.archived_at)
-      return 'Choose an active Port Set.'
+    if (draft.portSetIDs.length === 0) return 'Choose at least one active Port Set.'
+    if (
+      selectionChanged &&
+      draft.portSetIDs.some(
+        (id) => !portSets.data?.some((set) => set.id === id && !set.attributes.archived_at),
+      )
+    )
+      return 'Choose active Port Sets and remove any archived selections.'
     if (!validPositiveInteger(draft.workers)) return 'Workers must be a positive whole number.'
     if (!validPositiveInteger(draft.rate)) return 'Rate must be a positive whole number.'
     if (!draft.timeout.trim() || !draft.cleanupTimeout.trim())
@@ -193,13 +216,13 @@ function PlanForm({
         return api.createPlan({
           name,
           target_name: targetName,
-          port_set_id: draft.portSetID,
+          port_set_ids: draft.portSetIDs,
           settings,
         })
       const changes: UpdateScanPlanAttributes = { revision: plan.attributes.revision }
       if (name !== plan.attributes.name) changes.name = name
       if (targetName !== target?.attributes.name) changes.target_name = targetName
-      if (draft.portSetID !== plan.attributes.port_set_id) changes.port_set_id = draft.portSetID
+      if (selectionChanged) changes.port_set_ids = draft.portSetIDs
       const changedSettings: NonNullable<UpdateScanPlanAttributes['settings']> = {}
       for (const key of Object.keys(settings) as (keyof typeof settings)[]) {
         if (settings[key] !== saved?.[key]) {
@@ -274,38 +297,41 @@ function PlanForm({
                 </p>
               )}
             </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="plan-port-set" className="text-sm font-medium">
-                  Port Set
-                </label>
-                <Link to="/port-sets/new" className="text-xs text-primary hover:underline">
-                  Create port set
-                </Link>
-              </div>
-              <select
-                id="plan-port-set"
-                className={selectClass}
-                value={draft.portSetID}
-                disabled={portSets.isPending}
-                onChange={(event) => change('portSetID', event.target.value)}
-              >
-                <option value="">
-                  {portSets.isPending ? 'Loading port sets…' : 'Choose a port set'}
-                </option>
-                {portSets.data
-                  ?.filter((item) => !item.attributes.archived_at || item.id === draft.portSetID)
-                  .map((item) => (
-                    <option key={item.id} value={item.id} disabled={!!item.attributes.archived_at}>
-                      {item.attributes.name}
-                      {item.attributes.archived_at ? ' (archived)' : ''}
-                    </option>
-                  ))}
-              </select>
-              {selectedPortSet && (
-                <p className="break-all text-xs text-muted-foreground">
-                  TCP ports <code>{selectedPortSet.attributes.ports}</code>
-                </p>
+            <fieldset className="min-w-0 space-y-2" aria-describedby="plan-port-sets-help">
+              <legend className="text-sm font-medium">Port Sets</legend>
+              <p id="plan-port-sets-help" className="text-xs text-muted-foreground">
+                Choose one or more sets. The plan includes every port in the selected sets.
+              </p>
+              {portSets.isPending && <p className="text-sm">Loading port sets…</p>}
+              {!!portSetOptions?.length && (
+                <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-2">
+                  {portSetOptions.map(({ id, attributes }) => {
+                    const checked = draft.portSetIDs.includes(id)
+                    return (
+                      <div key={id} className="rounded-sm px-2 py-1 hover:bg-muted">
+                        <label className="flex cursor-pointer items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            className="size-4 shrink-0 accent-primary"
+                            checked={checked}
+                            aria-describedby={`plan-ports-${id}`}
+                            onChange={(event) => togglePortSet(id, event.target.checked)}
+                          />
+                          <span className="wrap-anywhere">
+                            {attributes.name}
+                            {attributes.archived_at ? ' (archived)' : ''}
+                          </span>
+                        </label>
+                        <code
+                          id={`plan-ports-${id}`}
+                          className="ml-6 break-all text-xs text-muted-foreground"
+                        >
+                          {attributes.ports}
+                        </code>
+                      </div>
+                    )
+                  })}
+                </div>
               )}
               {portSets.error && (
                 <Button
@@ -317,7 +343,13 @@ function PlanForm({
                   Retry loading port sets
                 </Button>
               )}
-            </div>
+              <Link
+                to="/port-sets/new"
+                className="inline-block text-xs text-primary hover:underline"
+              >
+                Create port set
+              </Link>
+            </fieldset>
             <div className="space-y-2">
               <label htmlFor="plan-provider" className="text-sm font-medium">
                 VPS provider

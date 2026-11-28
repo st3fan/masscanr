@@ -17,7 +17,7 @@ const plan = {
   attributes: {
     name: 'Routine',
     target_id: 't-1',
-    port_set_id: 's-1',
+    port_set_ids: ['s-1', 's-2'],
     revision: 2,
     archived_at: null,
     updated_at: '2026-01-01T00:00:00Z',
@@ -44,9 +44,10 @@ function preflight(expiresAt = '2099-01-01T00:00:00Z') {
       target_revision: 4,
       scan_plan_id: 'p-1',
       scan_plan_revision: 2,
-      port_set_id: 's-1',
-      port_set_revision: 4,
-      port_set_name: 'Web and SSH',
+      port_sets: [
+        { id: 's-1', name: 'Web', revision: 4 },
+        { id: 's-2', name: 'SSH', revision: 2 },
+      ],
       expires_at: expiresAt,
       effective_workers: 2,
       shard_count: 3,
@@ -124,7 +125,8 @@ it('shows frozen requested and effective scope before deliberate confirmation, t
   ).toBe(false)
   await userEvent.click(screen.getByRole('button', { name: 'Execute' }))
   expect(await screen.findByText('Requested Target selectors')).toBeTruthy()
-  expect(screen.getByText('Web and SSH · Revision 4')).toBeTruthy()
+  expect(screen.getByText('Web · Revision 4')).toBeTruthy()
+  expect(screen.getByText('SSH · Revision 2')).toBeTruthy()
   expect(screen.getByText('AS64500')).toBeTruthy()
   expect(screen.getByText(/AS source: RIPE/)).toBeTruthy()
   expect(screen.getByText('Effective IPv4 scan scope')).toBeTruthy()
