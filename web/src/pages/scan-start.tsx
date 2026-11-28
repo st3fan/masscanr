@@ -195,7 +195,7 @@ function PreflightReview({ preflight }: { preflight: ScanPreflight }) {
   )
 }
 
-export function ScanStart({ plan }: { plan: ScanPlan }) {
+export function ScanStart({ plan, targetArchived }: { plan: ScanPlan; targetArchived: boolean }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [preflight, setPreflight] = useState<ScanPreflight | null>(null)
@@ -205,10 +205,14 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
-  const hasArchivedPortSets = !!plan.attributes.archived_port_set_ids?.length
+  const executionBlocked = targetArchived
+    ? 'Choose an active Target in Edit scan plan before executing.'
+    : plan.attributes.archived_port_set_ids?.length
+      ? 'Replace the archived Port Sets in this plan before executing it.'
+      : ''
 
   async function requestPreflight() {
-    if (hasArchivedPortSets || attempt || loadingPreflight || starting) return
+    if (executionBlocked || attempt || loadingPreflight || starting) return
     setLoadingPreflight(true)
     setMessage(null)
     setPreflight(null)
@@ -268,7 +272,7 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
   }
 
   function confirmStart() {
-    if (!preflight || hasArchivedPortSets || attempt || starting) return
+    if (!preflight || executionBlocked || attempt || starting) return
     if (Date.now() >= Date.parse(preflight.attributes.expires_at)) {
       setConfirmOpen(false)
       setPreflight(null)
@@ -305,9 +309,9 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
           A scan may create billable workers and send network traffic. Request a fresh preflight to
           review its frozen scope and settings.
         </p>
-        {hasArchivedPortSets && (
+        {executionBlocked && (
           <p role="status" className="rounded-md border bg-muted p-3 text-sm">
-            Replace the archived Port Sets in this plan before executing it.
+            {executionBlocked}
           </p>
         )}
         {attempt ? (
@@ -327,7 +331,7 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
           </div>
         ) : (
           <Button
-            disabled={hasArchivedPortSets || loadingPreflight}
+            disabled={!!executionBlocked || loadingPreflight}
             onClick={() => void requestPreflight()}
           >
             {loadingPreflight ? 'Preparing preflight…' : 'Execute'}
@@ -341,7 +345,7 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
             {message}
           </p>
         )}
-        {preflight && !attempt && !hasArchivedPortSets && (
+        {preflight && !attempt && !executionBlocked && (
           <div className="space-y-5">
             <PreflightReview preflight={preflight} />
             <Button onClick={() => setConfirmOpen(true)}>Review and start scan</Button>

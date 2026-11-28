@@ -189,6 +189,12 @@ export function PlanDetailPage() {
   const [archiveConflict, setArchiveConflict] = useState(false)
   const queryClient = useQueryClient()
   const query = useQuery({ queryKey: ['plan', id], queryFn: ({ signal }) => api.plan(id, signal) })
+  const targetID = query.data?.data.attributes.target_id ?? ''
+  const target = useQuery({
+    queryKey: ['target', targetID],
+    queryFn: ({ signal }) => api.target(targetID, signal),
+    enabled: !!targetID,
+  })
   const archive = useMutation({
     mutationFn: (revision: number) => api.archivePlan(id, revision),
     onSuccess: async () => {
@@ -302,7 +308,13 @@ export function PlanDetailPage() {
           )}
         </div>
       )}
-      {!archived && <ScanStart key={`execute-${plan.id}`} plan={plan} />}
+      {!archived && (
+        <ScanStart
+          key={`execute-${plan.id}`}
+          plan={plan}
+          targetArchived={!!target.data?.data.attributes.archived_at}
+        />
+      )}
       <Card className="mt-6">
         <CardHeader>
           <CardTitle>Configuration</CardTitle>

@@ -272,7 +272,7 @@ function PlanForm({
             />
             <div className="space-y-2">
               <label htmlFor="plan-target" className="text-sm font-medium">
-                Active Target name
+                {target?.attributes.archived_at ? 'Target name' : 'Active Target name'}
               </label>
               <Input
                 id="plan-target"
@@ -289,7 +289,9 @@ function PlanForm({
                   ))}
               </datalist>
               <p className="text-xs text-muted-foreground">
-                Choose a saved active Target or type its exact name. Scope is managed on the Target.
+                {target?.attributes.archived_at && draft.targetName === target.attributes.name
+                  ? 'The saved Target is archived. Choose an active Target to enable execution.'
+                  : 'Choose a saved active Target or type its exact name. Scope is managed on the Target.'}
               </p>
               {targets.error && (
                 <p className="text-xs text-muted-foreground">

@@ -262,6 +262,42 @@ it('requires confirmation before archiving and then shows a read-only plan', asy
   await waitFor(() => expect(fetch).toHaveBeenCalled())
 })
 
+it('edits a plan linked to an archived Target and blocks execution until it has an active Target', async () => {
+  const archivedTarget = {
+    ...target,
+    attributes: { ...target.attributes, archived_at: '2026-01-02T00:00:00Z' },
+  }
+  const fetch = vi.fn().mockImplementation((path: string, options?: RequestInit) => {
+    const optionsResponse = catalog(path)
+    if (optionsResponse) return Promise.resolve(optionsResponse)
+    if (path === '/v1/targets/t-1') return Promise.resolve(reply({ data: archivedTarget }))
+    if (path === '/v1/port-sets/s-1') return Promise.resolve(reply({ data: portSet }))
+    if (path.startsWith('/v1/runs?')) return Promise.resolve(reply({ data: [] }))
+    if (options?.method === 'PATCH') return Promise.resolve(reply({ data: plan(2) }))
+    return Promise.resolve(reply({ data: plan() }))
+  })
+  vi.stubGlobal('fetch', fetch)
+  const detail = renderRoute('/scan-plans/p-1', <PlanDetailPage />)
+  expect(await screen.findByText(/Choose an active Target in Edit scan plan/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Execute' })).toHaveProperty('disabled', true)
+  expect(screen.getByRole('link', { name: 'Edit scan plan' })).toBeTruthy()
+
+  detail.unmount()
+  renderRoute('/scan-plans/p-1/edit', <PlanEditPage />)
+  expect(await screen.findByText(/The saved Target is archived/)).toBeTruthy()
+  const name = screen.getByRole('textbox', { name: 'Name' })
+  await userEvent.clear(name)
+  await userEvent.type(name, 'Edited sample')
+  await userEvent.click(screen.getByRole('button', { name: 'Save scan plan' }))
+  await screen.findByText('Scan plan saved')
+  const patch = fetch.mock.calls.find(([, options]) => options?.method === 'PATCH')
+  expect(JSON.parse(patch?.[1].body).data.attributes).toEqual({
+    revision: 1,
+    name: 'Edited sample',
+  })
+  expect(fetch.mock.calls.some(([path]) => /\/(preflight|start)$/.test(path))).toBe(false)
+})
+
 it('allows replacing an archived selection while blocking new execution', async () => {
   const saved = plan()
   const current = {
