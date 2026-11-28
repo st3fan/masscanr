@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, api, type ScanPlan, type ScanPreflight } from '@/api/client'
+import { ApiError, api, type ScanPlan, type ScanPreflight, type Target } from '@/api/client'
 import { formatTime } from '@/components/domain'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -195,7 +195,7 @@ function PreflightReview({ preflight }: { preflight: ScanPreflight }) {
   )
 }
 
-export function ScanStart({ plan, targetArchived }: { plan: ScanPlan; targetArchived: boolean }) {
+export function ScanStart({ plan, target }: { plan: ScanPlan; target?: Target }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [preflight, setPreflight] = useState<ScanPreflight | null>(null)
@@ -205,11 +205,13 @@ export function ScanStart({ plan, targetArchived }: { plan: ScanPlan; targetArch
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
-  const executionBlocked = targetArchived
+  const executionBlocked = target?.attributes.archived_at
     ? 'Choose an active Target in Edit scan plan before executing.'
-    : plan.attributes.archived_port_set_ids?.length
-      ? 'Replace the archived Port Sets in this plan before executing it.'
-      : ''
+    : target?.attributes.sample
+      ? 'This plan uses a sample Target. Choose an authorized live Target to run it.'
+      : plan.attributes.archived_port_set_ids?.length
+        ? 'Replace the archived Port Sets in this plan before executing it.'
+        : ''
 
   async function requestPreflight() {
     if (executionBlocked || attempt || loadingPreflight || starting) return
@@ -305,10 +307,6 @@ export function ScanStart({ plan, targetArchived }: { plan: ScanPlan; targetArch
         <CardTitle>Execution</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
-        <p className="text-sm text-muted-foreground">
-          A scan may create billable workers and send network traffic. Request a fresh preflight to
-          review its frozen scope and settings.
-        </p>
         {executionBlocked && (
           <p role="status" className="rounded-md border bg-muted p-3 text-sm">
             {executionBlocked}

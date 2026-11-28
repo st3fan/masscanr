@@ -308,13 +308,7 @@ export function PlanDetailPage() {
           )}
         </div>
       )}
-      {!archived && (
-        <ScanStart
-          key={`execute-${plan.id}`}
-          plan={plan}
-          targetArchived={!!target.data?.data.attributes.archived_at}
-        />
-      )}
+      {!archived && <ScanStart key={`execute-${plan.id}`} plan={plan} target={target.data?.data} />}
       <Card className="mt-6">
         <CardHeader>
           <CardTitle>Configuration</CardTitle>

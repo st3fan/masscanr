@@ -262,29 +262,42 @@ it('requires confirmation before archiving and then shows a read-only plan', asy
   await waitFor(() => expect(fetch).toHaveBeenCalled())
 })
 
-it('edits a plan linked to an archived Target and blocks execution until it has an active Target', async () => {
-  const archivedTarget = {
+it.each([
+  {
+    kind: 'archived',
+    attributes: { archived_at: '2026-01-02T00:00:00Z' },
+    detail: /Choose an active Target in Edit scan plan/,
+    edit: /The saved Target is archived/,
+  },
+  {
+    kind: 'sample',
+    attributes: { sample: true },
+    detail: /This plan uses a sample Target/,
+    edit: /Choose an authorized live Target/,
+  },
+])('edits a plan with a $kind Target and blocks live execution', async (testCase) => {
+  const linkedTarget = {
     ...target,
-    attributes: { ...target.attributes, archived_at: '2026-01-02T00:00:00Z' },
+    attributes: { ...target.attributes, ...testCase.attributes },
   }
   const fetch = vi.fn().mockImplementation((path: string, options?: RequestInit) => {
     const optionsResponse = catalog(path)
     if (optionsResponse) return Promise.resolve(optionsResponse)
-    if (path === '/v1/targets/t-1') return Promise.resolve(reply({ data: archivedTarget }))
+    if (path === '/v1/targets/t-1') return Promise.resolve(reply({ data: linkedTarget }))
     if (path === '/v1/port-sets/s-1') return Promise.resolve(reply({ data: portSet }))
     if (path.startsWith('/v1/runs?')) return Promise.resolve(reply({ data: [] }))
     if (options?.method === 'PATCH') return Promise.resolve(reply({ data: plan(2) }))
     return Promise.resolve(reply({ data: plan() }))
   })
   vi.stubGlobal('fetch', fetch)
-  const detail = renderRoute('/scan-plans/p-1', <PlanDetailPage />)
-  expect(await screen.findByText(/Choose an active Target in Edit scan plan/)).toBeTruthy()
+  const detailPage = renderRoute('/scan-plans/p-1', <PlanDetailPage />)
+  expect(await screen.findByText(testCase.detail)).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Execute' })).toHaveProperty('disabled', true)
   expect(screen.getByRole('link', { name: 'Edit scan plan' })).toBeTruthy()
 
-  detail.unmount()
+  detailPage.unmount()
   renderRoute('/scan-plans/p-1/edit', <PlanEditPage />)
-  expect(await screen.findByText(/The saved Target is archived/)).toBeTruthy()
+  expect(await screen.findByText(testCase.edit)).toBeTruthy()
   const name = screen.getByRole('textbox', { name: 'Name' })
   await userEvent.clear(name)
   await userEvent.type(name, 'Edited sample')
