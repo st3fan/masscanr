@@ -7,6 +7,7 @@ import {
   CircleHelp,
   LayoutDashboard,
   ListFilter,
+  ListOrdered,
   Menu,
   Moon,
   Radar,
@@ -21,6 +22,7 @@ import { cn } from '@/lib/utils'
 const navigation = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/targets', label: 'Targets', icon: Target },
+  { to: '/port-sets', label: 'Port sets', icon: ListOrdered },
   { to: '/scan-plans', label: 'Scan plans', icon: Blocks },
   { to: '/runs', label: 'Scan runs', icon: Activity },
   { to: '/vm-history', label: 'VM History', icon: Server },

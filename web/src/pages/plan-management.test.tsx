@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { PlanEditPage, PlanNewPage } from './plan-form'
 import { PlanDetailPage } from './plans'
+import { PortSetDetailPage, PortSetNewPage } from './port-sets'
 
 afterEach(() => {
   cleanup()
@@ -27,12 +28,19 @@ const target = {
   id: 't-1',
   attributes: { name: 'External network', archived_at: null },
 }
+const { ports, ...executionSettings } = settings
+const portSet = {
+  type: 'port-sets',
+  id: 's-1',
+  attributes: { name: 'Web and SSH', ports, revision: 1, archived_at: null as string | null },
+}
 const plan = (revision = 1, archived = false) => ({
   type: 'scan-plans',
   id: 'p-1',
   attributes: {
     name: 'Routine',
     target_id: 't-1',
+    port_set_id: 's-1',
     revision,
     archived_at: archived ? '2026-01-02T00:00:00Z' : null,
     created_at: '2026-01-01T00:00:00Z',
@@ -47,6 +55,7 @@ function reply(data: unknown, status = 200) {
   })
 }
 function catalog(path: string) {
+  if (path === '/v1/port-sets?limit=1000') return reply({ data: [portSet] })
   if (path === '/v1/catalog/regions?provider=vultr')
     return reply({ data: [{ type: 'regions', id: 'atl', attributes: { name: 'Atlanta' } }] })
   if (path === '/v1/catalog/regions?provider=digitalocean')
@@ -87,7 +96,7 @@ function renderRoute(path: string, element: React.ReactNode) {
   )
 }
 
-it('creates a plan from an active Target and catalog choices without starting a scan', async () => {
+it('saves a Target, Port Set, and VPS provider without requesting execution', async () => {
   const fetch = vi.fn().mockImplementation((path: string, options?: RequestInit) => {
     if (catalog(path)) return Promise.resolve(catalog(path))
     if (path === '/v1/targets') return Promise.resolve(reply({ data: [target] }))
@@ -104,6 +113,8 @@ it('creates a plan from an active Target and catalog choices without starting a 
     screen.getByRole('combobox', { name: 'Active Target name' }),
     'External network',
   )
+  await screen.findByRole('option', { name: 'Web and SSH' })
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Port Set' }), 's-1')
   await screen.findByRole('option', { name: 'Atlanta (atl)' })
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Region' }), 'atl')
   await screen.findByRole('option', { name: /vc2-1c-1gb/ })
@@ -119,9 +130,10 @@ it('creates a plan from an active Target and catalog choices without starting a 
   expect(JSON.parse(post?.[1].body).data.attributes).toEqual({
     name: 'Routine',
     target_name: 'External network',
-    settings,
+    port_set_id: 's-1',
+    settings: executionSettings,
   })
-  expect(fetch.mock.calls.some(([path]) => path.endsWith('/start'))).toBe(false)
+  expect(fetch.mock.calls.some(([path]) => /\/(preflight|start)$/.test(path))).toBe(false)
 })
 
 it('clears old placement when switching providers', async () => {
@@ -135,12 +147,12 @@ it('clears old placement when switching providers', async () => {
   })
   vi.stubGlobal('fetch', fetch)
   renderRoute('/scan-plans/p-1/edit', <PlanEditPage />)
-  await screen.findByRole('combobox', { name: 'Worker provider' })
+  await screen.findByRole('combobox', { name: 'VPS provider' })
   await waitFor(() =>
     expect(screen.getByRole('option', { name: 'DigitalOcean' })).toHaveProperty('disabled', false),
   )
   await userEvent.selectOptions(
-    screen.getByRole('combobox', { name: 'Worker provider' }),
+    screen.getByRole('combobox', { name: 'VPS provider' }),
     'digitalocean',
   )
   expect(screen.getByRole('combobox', { name: 'Region' })).toHaveProperty('value', '')
@@ -214,6 +226,19 @@ it('requires confirmation before archiving and then shows a read-only plan', asy
       return Promise.resolve(reply({ data: plan(2, true) }))
     }
     if (path === '/v1/targets/t-1') return Promise.resolve(reply({ data: target }))
+    if (path === '/v1/port-sets/s-1') return Promise.resolve(reply({ data: portSet }))
+    if (path.startsWith('/v1/runs?'))
+      return Promise.resolve(
+        reply({
+          data: [
+            {
+              type: 'runs',
+              id: 'sample-run',
+              attributes: { phase: 'completed', created_at: '2026-01-01T00:00:00Z', sample: true },
+            },
+          ],
+        }),
+      )
     return Promise.resolve(reply({ data: plan(archived ? 2 : 1, archived) }))
   })
   vi.stubGlobal('fetch', fetch)
@@ -223,8 +248,59 @@ it('requires confirmation before archiving and then shows a read-only plan', asy
   expect(fetch.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(false)
   await userEvent.click(screen.getAllByRole('button', { name: 'Archive scan plan' }).at(-1)!)
   await screen.findByText(/This ScanPlan is read-only/)
-  expect(screen.queryByRole('button', { name: 'Edit scan plan' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Edit scan plan' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Execute' })).toBeNull()
+  expect(await screen.findByRole('link', { name: 'View run sample-run' })).toBeTruthy()
   const patch = fetch.mock.calls.find(([, options]) => options?.method === 'PATCH')
   expect(JSON.parse(patch?.[1].body).data.attributes).toEqual({ revision: 1, archived: true })
   await waitFor(() => expect(fetch).toHaveBeenCalled())
+})
+
+it('creates and edits a reusable Port Set, then archives it with the latest revision', async () => {
+  let saved = portSet.attributes
+  const fetch = vi.fn().mockImplementation((path: string, options?: RequestInit) => {
+    if (path === '/v1/port-sets' || (path === '/v1/port-sets/s-1' && options?.method === 'PATCH')) {
+      const { attributes } = JSON.parse(String(options?.body)).data
+      saved = {
+        ...saved,
+        name: attributes.name ?? saved.name,
+        ports: attributes.ports ?? saved.ports,
+        revision: (attributes.revision ?? 0) + 1,
+        archived_at: attributes.archived ? '2026-01-02T00:00:00Z' : null,
+      }
+      return Promise.resolve(
+        reply({ data: { ...portSet, attributes: saved } }, options?.method === 'POST' ? 201 : 200),
+      )
+    }
+    return Promise.resolve(reply({ data: { ...portSet, attributes: saved } }))
+  })
+  vi.stubGlobal('fetch', fetch)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/port-sets/new']}>
+        <Routes>
+          <Route path="/port-sets/new" element={<PortSetNewPage />} />
+          <Route path="/port-sets/:id" element={<PortSetDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'HTTP')
+  await userEvent.type(screen.getByRole('textbox', { name: 'TCP ports' }), '80,443')
+  await userEvent.click(screen.getByRole('button', { name: 'Create port set' }))
+  expect(await screen.findByRole('heading', { name: 'HTTP' })).toBeTruthy()
+  await userEvent.clear(screen.getByRole('textbox', { name: 'TCP ports' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'TCP ports' }), '80,443,8443')
+  await userEvent.click(screen.getByRole('button', { name: 'Save port set' }))
+  expect(await screen.findByText('Revision 2 · Active')).toBeTruthy()
+  await userEvent.click(screen.getByRole('button', { name: 'Archive port set' }))
+  await userEvent.click(screen.getAllByRole('button', { name: 'Archive port set' }).at(-1)!)
+  expect(await screen.findByText('Revision 3 · Archived')).toBeTruthy()
+  const patch = fetch.mock.calls.filter(([, options]) => options?.method === 'PATCH')
+  expect(JSON.parse(String(patch[1][1]?.body)).data.attributes).toEqual({
+    revision: 2,
+    archived: true,
+  })
+  expect(screen.queryByRole('button', { name: 'Save port set' })).toBeNull()
 })

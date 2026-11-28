@@ -126,6 +126,11 @@ function PreflightReview({ preflight }: { preflight: ScanPreflight }) {
           {a.target_id ?? 'Unknown'} · {a.target_revision ?? 'Unknown'}
         </Detail>
         <Detail label="ScanPlan revision">{a.scan_plan_revision ?? 'Unknown'}</Detail>
+        {a.port_set_revision && (
+          <Detail label="Port Set">
+            {a.port_set_name ?? a.port_set_id} · Revision {a.port_set_revision}
+          </Detail>
+        )}
         <Detail label="Ports">{cfg.Ports?.join(', ') || 'None'}</Detail>
         <Detail label="Backend">{cfg.Backend}</Detail>
         <Detail label="Provider">{cfg.Provider}</Detail>
@@ -205,7 +210,7 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
     } catch (error) {
       setMessage(
         error instanceof ApiError && error.status === 409
-          ? 'The ScanPlan or Target changed or was archived. Reload the ScanPlan before requesting another preflight.'
+          ? 'The ScanPlan, Target, or Port Set changed or was archived. Reload the ScanPlan before trying again.'
           : error instanceof Error
             ? error.message
             : 'Could not create a preflight.',
@@ -233,7 +238,7 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
         setPreflight(null)
         setMessage(
           error.status === 409
-            ? 'Start was rejected. The preflight may be stale or expired, the Target or ScanPlan may be archived, or another run may be active. Check Runs, then request a fresh preflight.'
+            ? 'Start was rejected. The preflight may be stale or expired, a selected resource may be archived, or another run may be active. Check Runs, then request a fresh preflight.'
             : `Start was rejected: ${error.message}. Check the ScanPlan before requesting a fresh preflight.`,
         )
       } else {
@@ -281,7 +286,7 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
   return (
     <Card className="mt-6">
       <CardHeader>
-        <CardTitle>Start a scan</CardTitle>
+        <CardTitle>Execution</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
         <p className="text-sm text-muted-foreground">
@@ -305,7 +310,7 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
           </div>
         ) : (
           <Button disabled={loadingPreflight} onClick={() => void requestPreflight()}>
-            {loadingPreflight ? 'Preparing preflight…' : 'Request fresh preflight'}
+            {loadingPreflight ? 'Preparing preflight…' : 'Execute'}
           </Button>
         )}
         {message && (

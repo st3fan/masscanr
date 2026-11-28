@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { PlanDetailPage } from './plans'
 
 afterEach(() => {
@@ -17,6 +17,7 @@ const plan = {
   attributes: {
     name: 'Routine',
     target_id: 't-1',
+    port_set_id: 's-1',
     revision: 2,
     archived_at: null,
     updated_at: '2026-01-01T00:00:00Z',
@@ -43,6 +44,9 @@ function preflight(expiresAt = '2099-01-01T00:00:00Z') {
       target_revision: 4,
       scan_plan_id: 'p-1',
       scan_plan_revision: 2,
+      port_set_id: 's-1',
+      port_set_revision: 4,
+      port_set_name: 'Web and SSH',
       expires_at: expiresAt,
       effective_workers: 2,
       shard_count: 3,
@@ -88,7 +92,15 @@ function renderPlan() {
       <MemoryRouter initialEntries={['/scan-plans/p-1']}>
         <Routes>
           <Route path="/scan-plans/:id" element={<PlanDetailPage />} />
-          <Route path="/runs/:id" element={<div>Run detail reached</div>} />
+          <Route
+            path="/runs/:id"
+            element={
+              <>
+                <div>Run detail reached</div>
+                <Link to="/scan-plans/p-1">Back to plan</Link>
+              </>
+            }
+          />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -106,12 +118,13 @@ it('shows frozen requested and effective scope before deliberate confirmation, t
   })
   vi.stubGlobal('fetch', fetch)
   renderPlan()
-  expect(await screen.findByRole('button', { name: 'Request fresh preflight' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Execute' })).toBeTruthy()
   expect(
     fetch.mock.calls.some(([path]) => path.endsWith('/preflight') || path.endsWith('/start')),
   ).toBe(false)
-  await userEvent.click(screen.getByRole('button', { name: 'Request fresh preflight' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Execute' }))
   expect(await screen.findByText('Requested Target selectors')).toBeTruthy()
+  expect(screen.getByText('Web and SSH · Revision 4')).toBeTruthy()
   expect(screen.getByText('AS64500')).toBeTruthy()
   expect(screen.getByText(/AS source: RIPE/)).toBeTruthy()
   expect(screen.getByText('Effective IPv4 scan scope')).toBeTruthy()
@@ -131,6 +144,54 @@ it('shows frozen requested and effective scope before deliberate confirmation, t
   expect(sessionStorage.getItem('masscanr:start:p-1')).toBeNull()
 })
 
+it('executes the same plan again and displays its newest run first', async () => {
+  const completed: Array<{
+    type: string
+    id: string
+    attributes: { phase: string; created_at: string }
+  }> = []
+  const fetch = vi.fn().mockImplementation((path: string) => {
+    if (path.endsWith('/preflight'))
+      return Promise.resolve(
+        reply({ data: { ...preflight(), id: `pf-${completed.length + 1}` } }, 201),
+      )
+    if (path.endsWith('/start')) {
+      const index = completed.length + 1
+      const run = {
+        type: 'runs',
+        id: `r-${index}`,
+        attributes: { phase: 'completed', created_at: `2026-01-0${index}T00:00:00Z` },
+      }
+      completed.unshift(run)
+      return Promise.resolve(reply({ data: run }, 202))
+    }
+    if (path.startsWith('/v1/runs?')) return Promise.resolve(reply({ data: completed }))
+    return Promise.resolve(reply({ data: plan }))
+  })
+  vi.stubGlobal('fetch', fetch)
+  renderPlan()
+  for (let i = 0; i < 2; i++) {
+    await userEvent.click(await screen.findByRole('button', { name: 'Execute' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Review and start scan' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm and start scan' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Back to plan' }))
+  }
+  await screen.findByRole('link', { name: 'View run r-2' })
+  expect(
+    screen.getAllByRole('link', { name: /^View run/ }).map((link) => link.getAttribute('href')),
+  ).toEqual(['/runs/r-2', '/runs/r-1'])
+  expect(fetch.mock.calls.some(([path]) => path.includes('filter%5Bscan_plan_id%5D=p-1'))).toBe(
+    true,
+  )
+  expect(screen.getByRole('link', { name: 'Edit scan plan' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Execute' })).toBeTruthy()
+  const starts = fetch.mock.calls.filter(([path]) => path.endsWith('/start'))
+  expect(
+    starts.map(([, options]) => JSON.parse(options.body).data.attributes.preflight_id),
+  ).toEqual(['pf-1', 'pf-2'])
+  expect(starts[0][1].headers['Idempotency-Key']).not.toBe(starts[1][1].headers['Idempotency-Key'])
+})
+
 it('retains the same start attempt after an uncertain response and page refresh', async () => {
   let starts = 0
   const fetch = vi.fn().mockImplementation((path: string) => {
@@ -147,7 +208,7 @@ it('retains the same start attempt after an uncertain response and page refresh'
   })
   vi.stubGlobal('fetch', fetch)
   renderPlan()
-  await userEvent.click(await screen.findByRole('button', { name: 'Request fresh preflight' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Execute' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Review and start scan' }))
   await userEvent.click(screen.getByRole('button', { name: 'Confirm and start scan' }))
   expect(await screen.findByText(/Start outcome is uncertain/)).toBeTruthy()
@@ -176,11 +237,11 @@ it('explains a rejected start and requires a fresh preflight', async () => {
   })
   vi.stubGlobal('fetch', fetch)
   renderPlan()
-  await userEvent.click(await screen.findByRole('button', { name: 'Request fresh preflight' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Execute' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Review and start scan' }))
   await userEvent.click(screen.getByRole('button', { name: 'Confirm and start scan' }))
   expect(await screen.findByText(/preflight may be stale or expired/)).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Request fresh preflight' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Execute' })).toBeTruthy()
   expect(sessionStorage.getItem('masscanr:start:p-1')).toBeNull()
   await waitFor(() =>
     expect(fetch.mock.calls.filter(([path]) => path.endsWith('/start'))).toHaveLength(1),
@@ -200,7 +261,7 @@ it('does not submit an expired preflight', async () => {
     )
   vi.stubGlobal('fetch', fetch)
   renderPlan()
-  await userEvent.click(await screen.findByRole('button', { name: 'Request fresh preflight' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Execute' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Review and start scan' }))
   await userEvent.click(screen.getByRole('button', { name: 'Confirm and start scan' }))
   expect(await screen.findByText(/This preflight expired/)).toBeTruthy()
@@ -219,8 +280,10 @@ it('explains an archived Target or ScanPlan preflight conflict without starting'
     )
   vi.stubGlobal('fetch', fetch)
   renderPlan()
-  await userEvent.click(await screen.findByRole('button', { name: 'Request fresh preflight' }))
-  expect(await screen.findByText(/ScanPlan or Target changed or was archived/)).toBeTruthy()
+  await userEvent.click(await screen.findByRole('button', { name: 'Execute' }))
+  expect(
+    await screen.findByText(/ScanPlan, Target, or Port Set changed or was archived/),
+  ).toBeTruthy()
   expect(fetch.mock.calls.some(([path]) => path.endsWith('/start'))).toBe(false)
 })
 
@@ -238,7 +301,7 @@ it('reports missing provider credentials and preserves the same attempt', async 
   })
   vi.stubGlobal('fetch', fetch)
   renderPlan()
-  await userEvent.click(await screen.findByRole('button', { name: 'Request fresh preflight' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Execute' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Review and start scan' }))
   await userEvent.click(screen.getByRole('button', { name: 'Confirm and start scan' }))
   expect(await screen.findByText(/Provider credentials are missing/)).toBeTruthy()
@@ -261,7 +324,7 @@ it('blocks a preflight response that lacks effective scope', async () => {
     )
   vi.stubGlobal('fetch', fetch)
   renderPlan()
-  await userEvent.click(await screen.findByRole('button', { name: 'Request fresh preflight' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Execute' }))
   expect(await screen.findByText(/lacks reviewable scope or revisions/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Review and start scan' })).toBeNull()
   expect(fetch.mock.calls.some(([path]) => path.endsWith('/start'))).toBe(false)
