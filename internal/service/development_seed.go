@@ -25,19 +25,22 @@ const (
 // rules keep their CIDRs out of execution. The caller owns the schema transaction.
 func seedDevelopmentData(ctx context.Context, tx pgx.Tx) error {
 	fixtures := []struct {
-		target, plan, ports string
-		cidrs               []string
+		target, plan, portSet, ports string
+		cidrs                        []string
 	}{
-		{"Home", "Home Databases", developmentDatabasePorts, []string{developmentHomeScope}},
-		{"PepsiCo", "PepsiCo Web and Databases", developmentWebPorts + "," + developmentDatabasePorts, []string{
+		{"Home", "Home Databases", "Databases", developmentDatabasePorts, []string{developmentHomeScope}},
+		{"PepsiCo", "PepsiCo Web and Databases", "Web and Databases", developmentWebPorts + "," + developmentDatabasePorts, []string{
 			"204.136.98.0/23", "204.136.96.0/23", "204.136.79.0/24",
 			"204.136.78.0/24", "204.136.77.0/24", "204.136.76.0/24",
 			"204.136.75.0/24", "204.136.74.0/24", "204.136.72.0/23",
 		}},
-		{"Bell", "Bell SSH", developmentSSHPorts, []string{"184.150.208.0/21"}},
+		{"Bell", "Bell SSH", "SSH", developmentSSHPorts, []string{"184.150.208.0/21"}},
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	created := now.Add(-72 * time.Hour)
+	if err := insertPortSet(ctx, tx, newPortSet("Web", developmentWebPorts, created)); err != nil {
+		return err
+	}
 	for _, fixture := range fixtures {
 		entries, err := NormalizeTargetEntries(fixture.cidrs)
 		if err != nil {
@@ -54,13 +57,17 @@ func seedDevelopmentData(ctx context.Context, tx pgx.Tx) error {
 		if err != nil {
 			return err
 		}
-		plan := ScanPlan{ID: newID(), TargetID: target.ID, Name: fixture.plan, Revision: 1, Settings: settings,
+		portSet := newPortSet(fixture.portSet, fixture.ports, created)
+		if err = insertPortSet(ctx, tx, portSet); err != nil {
+			return err
+		}
+		plan := ScanPlan{ID: newID(), TargetID: target.ID, PortSetID: portSet.ID, Name: fixture.plan, Revision: 1, Settings: settings,
 			CreatedAt: created, UpdatedAt: now, ArchivedAt: &now}
 		if err = insertScanPlan(ctx, tx, plan); err != nil {
 			return err
 		}
 		if target.Name == "Home" {
-			if err = seedDevelopmentRuns(ctx, tx, target, plan, config, timeouts, now); err != nil {
+			if err = seedDevelopmentRuns(ctx, tx, target, plan, portSet, config, timeouts, now); err != nil {
 				return err
 			}
 		}
@@ -68,7 +75,7 @@ func seedDevelopmentData(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-func seedDevelopmentRuns(ctx context.Context, tx pgx.Tx, target Target, plan ScanPlan, config scan.Config, timeouts controller.Timeouts, now time.Time) error {
+func seedDevelopmentRuns(ctx context.Context, tx pgx.Tx, target Target, plan ScanPlan, portSet PortSet, config scan.Config, timeouts controller.Timeouts, now time.Time) error {
 	config.Targets = scan.TargetUnion(config.RequestedTargets)
 	manifest, err := scan.Partition(config.Targets, len(config.Ports))
 	if err != nil {
@@ -80,6 +87,7 @@ func seedDevelopmentRuns(ctx context.Context, tx pgx.Tx, target Target, plan Sca
 	}
 	preflight := Plan{
 		TargetID: target.ID, TargetRevision: target.Revision, ScanPlanID: plan.ID, ScanPlanRevision: plan.Revision,
+		PortSetID: portSet.ID, PortSetRevision: portSet.Revision, PortSetName: portSet.Name,
 		RequestedScope: config.Targets, Config: config, Timeouts: timeouts, Workload: workload,
 		ShardCount: manifest.Count, EffectiveWorkers: 1, MaxProbesPerShard: scan.MaxProbesPerShard,
 		RequiresConfirmation: workload.RequiresConfirmation(),

@@ -170,6 +170,7 @@ func (a *API) createScanPlan(c fiber.Ctx) error {
 		Name       string            `json:"name"`
 		TargetID   string            `json:"target_id"`
 		TargetName string            `json:"target_name"`
+		PortSetID  *string           `json:"port_set_id"`
 		Settings   *ScanPlanSettings `json:"settings"`
 	}
 	relationships, err := decodeForIDRelationships(c, &in, "", true)
@@ -200,6 +201,17 @@ func (a *API) createScanPlan(c fiber.Ctx) error {
 	if in.Settings != nil {
 		settings = *in.Settings
 	}
+	var portSetID string
+	if in.PortSetID != nil {
+		if *in.PortSetID == "" || in.Settings != nil && in.Settings.Ports != "" {
+			return bad(c, fmt.Errorf("provide a nonempty port_set_id or inline settings.ports"))
+		}
+		set, err := a.Store.GetPortSet(c.Context(), *in.PortSetID)
+		if err != nil {
+			return problem(c, err)
+		}
+		portSetID, settings.Ports = set.ID, set.Ports
+	}
 	if _, _, err = settings.Config(target.Inputs()); err != nil {
 		return bad(c, err)
 	}
@@ -207,7 +219,7 @@ func (a *API) createScanPlan(c fiber.Ctx) error {
 	if exclusionIDs != nil {
 		refs = *exclusionIDs
 	}
-	plan, err := a.Store.CreateScanPlan(c.Context(), in.Name, target.ID, settings, refs...)
+	plan, err := a.Store.createScanPlan(c.Context(), in.Name, target.ID, portSetID, settings, refs)
 	if err != nil {
 		return problem(c, err)
 	}
@@ -241,6 +253,7 @@ func (a *API) patchScanPlan(c fiber.Ctx) error {
 		Name       *string                    `json:"name"`
 		TargetID   *string                    `json:"target_id"`
 		TargetName *string                    `json:"target_name"`
+		PortSetID  *string                    `json:"port_set_id"`
 		Settings   map[string]json.RawMessage `json:"settings"`
 		Archived   *bool                      `json:"archived"`
 	}
@@ -252,11 +265,11 @@ func (a *API) patchScanPlan(c fiber.Ctx) error {
 	if err != nil {
 		return bad(c, err)
 	}
-	if in.Revision < 1 || in.Name == nil && in.TargetID == nil && in.TargetName == nil && len(in.Settings) == 0 && in.Archived == nil && exclusionIDs == nil {
+	if in.Revision < 1 || in.Name == nil && in.TargetID == nil && in.TargetName == nil && in.PortSetID == nil && len(in.Settings) == 0 && in.Archived == nil && exclusionIDs == nil {
 		return bad(c, fmt.Errorf("revision and changed attributes are required"))
 	}
 	if in.Archived != nil {
-		if !*in.Archived || in.Name != nil || in.TargetID != nil || in.TargetName != nil || len(in.Settings) != 0 || exclusionIDs != nil {
+		if !*in.Archived || in.Name != nil || in.TargetID != nil || in.TargetName != nil || in.PortSetID != nil || len(in.Settings) != 0 || exclusionIDs != nil {
 			return bad(c, fmt.Errorf("archived may only be set to true on its own"))
 		}
 		plan, err := a.Store.ArchiveScanPlan(c.Context(), c.Params("id"), in.Revision)
@@ -267,6 +280,10 @@ func (a *API) patchScanPlan(c fiber.Ctx) error {
 	}
 	if in.TargetID != nil && in.TargetName != nil {
 		return bad(c, fmt.Errorf("provide only one of target_id or target_name"))
+	}
+	_, inlinePorts := in.Settings["ports"]
+	if in.PortSetID != nil && (*in.PortSetID == "" || inlinePorts) {
+		return bad(c, fmt.Errorf("provide a nonempty port_set_id or inline settings.ports"))
 	}
 	plan, err := a.Store.GetScanPlan(c.Context(), c.Params("id"))
 	if err != nil {
@@ -314,6 +331,14 @@ func (a *API) patchScanPlan(c fiber.Ctx) error {
 			return bad(c, fmt.Errorf("invalid scan plan settings"))
 		}
 	}
+	var portSetID string
+	if in.PortSetID != nil {
+		set, err := a.Store.GetPortSet(c.Context(), *in.PortSetID)
+		if err != nil {
+			return problem(c, err)
+		}
+		portSetID, plan.Settings.Ports = set.ID, set.Ports
+	}
 	if !validName(plan.Name) || plan.TargetID == "" {
 		return bad(c, fmt.Errorf("scan plan name and target_id are required"))
 	}
@@ -327,7 +352,7 @@ func (a *API) patchScanPlan(c fiber.Ctx) error {
 	if _, _, err = plan.Settings.Config(target.Inputs()); err != nil {
 		return bad(c, err)
 	}
-	plan, err = a.Store.UpdateScanPlan(c.Context(), plan, in.Revision)
+	plan, err = a.Store.updateScanPlan(c.Context(), plan, in.Revision, portSetID, inlinePorts)
 	if err != nil {
 		return problem(c, err)
 	}

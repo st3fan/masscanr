@@ -49,9 +49,19 @@ CREATE TABLE IF NOT EXISTS masscanr.exclusion_entries (
     UNIQUE (exclusion_id, selector)
 );
 CREATE INDEX IF NOT EXISTS exclusion_entries_order ON masscanr.exclusion_entries(exclusion_id, position);
+CREATE TABLE IF NOT EXISTS masscanr.port_sets (
+    id text PRIMARY KEY,
+    name text NOT NULL CHECK (length(trim(name)) > 0),
+    ports text NOT NULL CHECK (length(trim(ports)) > 0),
+    revision bigint NOT NULL CHECK (revision > 0),
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    archived_at timestamptz
+);
 CREATE TABLE IF NOT EXISTS masscanr.scan_plans (
     id text PRIMARY KEY,
     target_id text NOT NULL REFERENCES masscanr.targets(id),
+    port_set_id text NOT NULL REFERENCES masscanr.port_sets(id),
     name text NOT NULL CHECK (length(trim(name)) > 0),
     revision bigint NOT NULL CHECK (revision > 0),
     provider text NOT NULL CHECK (provider IN ('vultr', 'digitalocean')),
@@ -188,5 +198,24 @@ CREATE INDEX IF NOT EXISTS scan_results_ip_port ON masscanr.scan_results(ip, por
 
 func initDomainSchema(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, domainSchema)
+	return err
+}
+
+func migratePlanPortSets(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `
+ALTER TABLE masscanr.scan_plans ADD COLUMN IF NOT EXISTS port_set_id text REFERENCES masscanr.port_sets(id);
+WITH legacy AS MATERIALIZED (
+    SELECT id AS plan_id, gen_random_uuid()::text AS set_id, name,
+           settings->>'ports' AS ports, created_at, updated_at
+    FROM masscanr.scan_plans WHERE port_set_id IS NULL
+), copied AS (
+    INSERT INTO masscanr.port_sets(id,name,ports,revision,created_at,updated_at)
+    SELECT set_id,name,ports,1,created_at,updated_at FROM legacy RETURNING id
+)
+UPDATE masscanr.scan_plans p SET port_set_id = legacy.set_id
+FROM legacy JOIN copied ON copied.id = legacy.set_id WHERE p.id = legacy.plan_id;
+ALTER TABLE masscanr.scan_plans ALTER COLUMN port_set_id SET NOT NULL;
+CREATE INDEX IF NOT EXISTS scan_plans_port_set ON masscanr.scan_plans(port_set_id);
+UPDATE masscanr.version SET version=10;`)
 	return err
 }

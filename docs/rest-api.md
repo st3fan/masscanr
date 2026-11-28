@@ -62,31 +62,44 @@ The main resources are:
 | Resource | Purpose |
 | --- | --- |
 | `targets` | Named, revisioned selector collection; entries include individual IPv4 addresses, IPv4 CIDRs, and supported AS selectors. |
-| `scan-plans` | Reusable scanner, ports, rate, worker count, cloud placement, and timeout settings for one Target. Several plans may reference one Target. |
+| `port-sets` | Named, revisioned collections of TCP ports and ranges. Several ScanPlans may reference the same set. |
+| `scan-plans` | Reusable configuration for a Target, Port Set, and VPS provider, including scanner and placement settings. |
 | `scan-preflights` | Short-lived, frozen effective scope and AS-resolution provenance for review and approval. |
 | `runs` | One execution, linked to its Target and ScanPlan, with immutable preflight snapshot, lifecycle, progress, and cleanup. |
 | `scan-results` | Deduplicated open TCP endpoint for a run; observation count and first/last timestamps summarize raw journal records. |
 
-Create a Target and ScanPlan:
+Create a Target, Port Set, and ScanPlan:
 
 ```json
 {"data":{"type":"targets","attributes":{"name":"External network","entries":["192.0.2.1","192.0.2.0/28"]}}}
 ```
 
 ```json
-{"data":{"type":"scan-plans","attributes":{"name":"Routine inventory","target_name":"External network"}}}
+{"data":{"type":"port-sets","attributes":{"name":"Web","ports":"80,443,8000-8002"}}}
+```
+
+```json
+{"data":{"type":"scan-plans","attributes":{"name":"Routine inventory","target_name":"External network","port_set_id":"<port-set-id>"}}}
 ```
 
 The example addresses are documentation-only. Omitted ScanPlan `settings` use
-server defaults. A supplied settings object must contain valid values for all
-settings (`backend`, `ports`, `provider`, `workers`, `rate`, `region`,
-`instance_type`, `timeout`, `cleanup_timeout`). Supported providers are `vultr`
-and `digitalocean`. `PATCH` accepts a partial settings object and a matching
-`revision`; it retains omitted fields and increments the revision:
+server defaults. A supplied settings object specifies `backend`, `provider`,
+`workers`, `rate`, `region`, `instance_type`, `timeout`, and
+`cleanup_timeout`. Supported providers are `vultr` and `digitalocean`.
+Pass `port_set_id` for a named selection or `settings.ports` for an inline
+selection. An inline edit that changes the ports creates a separate set for
+that plan. Read responses include the effective `settings.ports`.
+`PATCH` accepts partial settings and a matching `revision`:
 
 ```json
 {"data":{"type":"scan-plans","id":"<scan-plan-id>","attributes":{"revision":1,"settings":{"ports":"22,80,443"}}}}
 ```
+
+Edit a Port Set with its current `revision` and a new `name`, `ports`, or both.
+To archive, send its current `revision` and `archived:true`. A set change applies
+when linked plans request their next preflight. An active plan can select a
+different set after its current set is archived. On upgrade, each existing
+plan gets its own set with the same effective ports.
 
 To permanently archive a ScanPlan, send `archived:true` with its current
 revision and no other changes. Archived plans remain readable in lists, detail,
@@ -127,6 +140,9 @@ Target UUID. An unknown name returns 404; an archived Target returns 409.
 | `PATCH /v1/targets/{id}` | 200 updated or archived Target |
 | `GET /v1/targets/by-name/{name}` | 200 Target by name |
 | `PATCH /v1/targets/by-name/{name}` | 200 updated or archived Target by name |
+| `POST /v1/port-sets` | 201 Port Set |
+| `GET /v1/port-sets`, `GET /v1/port-sets/{id}` | 200 Port Set list or one Port Set |
+| `PATCH /v1/port-sets/{id}` | 200 updated or archived Port Set |
 | `POST /v1/scan-plans` | 201 ScanPlan |
 | `GET /v1/scan-plans`, `GET /v1/scan-plans/{id}` | 200 ScanPlan list or one ScanPlan |
 | `PATCH /v1/scan-plans/{id}` | 200 updated or archived ScanPlan |
@@ -144,7 +160,7 @@ Target UUID. An unknown name returns 404; an archived Target returns 409.
 | `GET /v1/catalog/regions?provider=vultr` | 200 region catalog; provider defaults to `vultr` |
 | `GET /v1/catalog/instance-types?provider=digitalocean&region=tor1` | 200 instance catalog; DigitalOcean requires an explicit region |
 
-Target, ScanPlan, run-history, per-plan run, physical worker, and result lists accept `limit` (1–1000,
+Target, Port Set, ScanPlan, run-history, per-plan run, physical worker, and result lists accept `limit` (1–1000,
 default 100) and an opaque `after` cursor from `links.next`. Run history accepts
 `filter[target_id]` or `filter[target_name]`, `filter[scan_plan_id]`, and
 `filter[phase]`. Results also accept `filter[run_id]`,
@@ -167,6 +183,9 @@ scope and workload, and saves a ten-minute preflight. Check `config.Targets`,
 attributes before starting. Resolution provenance and all effective settings are
 frozen in the preflight and copied into the run. Starting does not do another
 RIPE lookup. More than 1,000,000 planned probes require explicit `confirm:true`.
+Preflight includes `port_set_id`, `port_set_revision`, and the exact
+`config.Ports`. Request a fresh preflight after a Port Set edit, archive, or
+replacement, and after upgrading from schema 9.
 
 Start with an `Idempotency-Key` header and a body like:
 

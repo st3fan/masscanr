@@ -148,6 +148,7 @@ func (s ScanPlanSettings) Config(targetInputs []string) (scan.Config, controller
 type ScanPlan struct {
 	ID           string           `json:"id"`
 	TargetID     string           `json:"target_id"`
+	PortSetID    string           `json:"port_set_id"`
 	ExclusionIDs []string         `json:"-"`
 	Name         string           `json:"name"`
 	Revision     int64            `json:"revision"`

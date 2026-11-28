@@ -29,10 +29,18 @@ func (a *API) preflightScanPlan(c fiber.Ctx) error {
 	if target.ArchivedAt != nil {
 		return problem(c, ErrConflict)
 	}
+	portSet, err := a.Store.GetPortSet(c.Context(), plan.PortSetID)
+	if err != nil {
+		return problem(c, err)
+	}
+	if portSet.ArchivedAt != nil {
+		return problem(c, ErrConflict)
+	}
 	exclusions, err := a.Store.FreezeExclusions(c.Context(), plan.ExclusionIDs)
 	if err != nil {
 		return problem(c, err)
 	}
+	plan.Settings.Ports = portSet.Ports
 	cfg, timeouts, err := plan.Settings.Config(target.Inputs())
 	if err != nil {
 		return bad(c, err)
@@ -87,6 +95,7 @@ func (a *API) preflightScanPlan(c fiber.Ctx) error {
 		ID:       newID(),
 		TargetID: target.ID, TargetRevision: target.Revision,
 		ScanPlanID: plan.ID, ScanPlanRevision: plan.Revision,
+		PortSetID: portSet.ID, PortSetRevision: portSet.Revision, PortSetName: portSet.Name,
 		RequestedScope: requestedScope, ExcludedScope: excludedScope,
 		ExpiresAt: time.Now().UTC().Add(10 * time.Minute),
 		Config:    cfg, Timeouts: timeouts, Workload: workload,
@@ -104,6 +113,9 @@ func (a *API) preflightScanPlan(c fiber.Ctx) error {
 		}
 		if currentTarget.Revision != target.Revision || currentTarget.ArchivedAt != nil || currentPlan.Revision != plan.Revision || currentPlan.ArchivedAt != nil || currentPlan.TargetID != target.ID || !snapshotsMatchPlan(currentPlan.ExclusionIDs, exclusions) {
 			return ErrConflict
+		}
+		if e = validateFrozenPortSet(c.Context(), tx, currentPlan.PortSetID, preflight); e != nil {
+			return e
 		}
 		if e = validateFrozenExclusions(c.Context(), tx, exclusions); e != nil {
 			return e
@@ -153,6 +165,9 @@ func (s *Store) ReserveScanPlan(ctx context.Context, scanPlanID, preflightID, ke
 		}
 		if plan.ArchivedAt != nil || target.ArchivedAt != nil || preflight.ScanPlanID != scanPlanID || preflight.TargetID != target.ID || preflight.TargetRevision != target.Revision || preflight.ScanPlanRevision != plan.Revision || !snapshotsMatchPlan(plan.ExclusionIDs, preflight.Config.Exclusions) || !time.Now().Before(preflight.ExpiresAt) || preflight.RequiresConfirmation && !confirm {
 			return ErrConflict
+		}
+		if e = validateFrozenPortSet(ctx, tx, plan.PortSetID, preflight); e != nil {
+			return e
 		}
 		if e = validateFrozenExclusions(ctx, tx, preflight.Config.Exclusions); e != nil {
 			return e

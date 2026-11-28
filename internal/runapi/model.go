@@ -16,6 +16,9 @@ type Preflight struct {
 	TargetRevision       int64               `json:"target_revision,omitempty"`
 	ScanPlanID           string              `json:"scan_plan_id,omitempty"`
 	ScanPlanRevision     int64               `json:"scan_plan_revision,omitempty"`
+	PortSetID            string              `json:"port_set_id,omitempty"`
+	PortSetRevision      int64               `json:"port_set_revision,omitempty"`
+	PortSetName          string              `json:"port_set_name,omitempty"`
 	RequestedScope       []netip.Prefix      `json:"requested_scope,omitempty"`
 	ExcludedScope        []netip.Prefix      `json:"excluded_scope,omitempty"`
 	ExpiresAt            time.Time           `json:"expires_at"`

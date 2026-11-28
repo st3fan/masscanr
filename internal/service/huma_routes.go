@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -95,7 +96,7 @@ func (a *API) register(method, path, operationID, summary string, model any, han
 			op.Parameters = append(op.Parameters, p)
 		}
 	}
-	if operationID == "listScanPlanRuns" || operationID == "listTargets" || operationID == "listExclusions" || operationID == "listScanPlans" || operationID == "listRunWorkers" || operationID == "listVMHistory" {
+	if operationID == "listScanPlanRuns" || operationID == "listTargets" || operationID == "listExclusions" || operationID == "listPortSets" || operationID == "listScanPlans" || operationID == "listRunWorkers" || operationID == "listVMHistory" {
 		op.Parameters = append(op.Parameters, &huma.Param{Name: "limit", In: "query", Schema: &huma.Schema{Type: "integer", Minimum: floatPtr(1), Maximum: floatPtr(1000)}}, &huma.Param{Name: "after", In: "query", Schema: &huma.Schema{Type: "string"}})
 	}
 	if operationID == "listScanResults" {
@@ -119,7 +120,7 @@ func (a *API) register(method, path, operationID, summary string, model any, han
 	if operationID == "startScanPlan" {
 		op.Parameters = append(op.Parameters, &huma.Param{Name: "Idempotency-Key", In: "header", Required: true, Schema: &huma.Schema{Type: "string", MinLength: intPtr(1), MaxLength: intPtr(200)}})
 	}
-	if operationID == "createTarget" || operationID == "updateTarget" || operationID == "updateTargetByName" || operationID == "createExclusion" || operationID == "updateExclusion" || operationID == "createScanPlan" || operationID == "updateScanPlan" || operationID == "startScanPlan" {
+	if operationID == "createTarget" || operationID == "updateTarget" || operationID == "updateTargetByName" || operationID == "createExclusion" || operationID == "updateExclusion" || operationID == "createPortSet" || operationID == "updatePortSet" || operationID == "createScanPlan" || operationID == "updateScanPlan" || operationID == "startScanPlan" {
 		var attrs *huma.Schema
 		switch operationID {
 		case "startScanPlan":
@@ -132,12 +133,23 @@ func (a *API) register(method, path, operationID, summary string, model any, han
 			attrs = &huma.Schema{Type: "object", Required: []string{"revision"}, Properties: map[string]*huma.Schema{"revision": {Type: "integer", Minimum: floatPtr(1)}, "entries": {Type: "array", Items: &huma.Schema{Type: "string"}}, "archived": {Type: "boolean"}}}
 		case "updateExclusion":
 			attrs = &huma.Schema{Type: "object", Required: []string{"revision"}, Properties: map[string]*huma.Schema{"revision": {Type: "integer", Minimum: floatPtr(1)}, "entries": {Type: "array", Items: &huma.Schema{Type: "string"}}, "archived": {Type: "boolean"}}}
+		case "createPortSet":
+			attrs = &huma.Schema{Type: "object", Required: []string{"name", "ports"}, Properties: map[string]*huma.Schema{
+				"name": {Type: "string"}, "ports": {Type: "string", Description: "Comma-separated TCP ports and ranges."},
+			}}
+		case "updatePortSet":
+			attrs = &huma.Schema{Type: "object", Required: []string{"revision"}, Properties: map[string]*huma.Schema{
+				"revision": {Type: "integer", Minimum: floatPtr(1)}, "name": {Type: "string"}, "ports": {Type: "string"},
+				"archived": {Type: "boolean", Description: "Send true on its own to archive this port set."},
+			}}
 		case "createScanPlan":
-			attrs = &huma.Schema{Type: "object", Required: []string{"name"}, Description: "Provide exactly one of target_id or target_name.", Properties: map[string]*huma.Schema{"name": {Type: "string"}, "target_id": {Type: "string"}, "target_name": {Type: "string"}, "settings": a.attributesSchema(ScanPlanSettings{})}}
+			settings := a.attributesSchema(ScanPlanSettings{})
+			settings.Required = slices.DeleteFunc(settings.Required, func(name string) bool { return name == "ports" })
+			attrs = &huma.Schema{Type: "object", Required: []string{"name"}, Description: "Provide exactly one of target_id or target_name. Select a Port Set with port_set_id or provide legacy inline settings.ports.", Properties: map[string]*huma.Schema{"name": {Type: "string"}, "target_id": {Type: "string"}, "target_name": {Type: "string"}, "port_set_id": {Type: "string"}, "settings": settings}}
 		case "updateScanPlan":
 			settings := a.attributesSchema(ScanPlanSettings{})
 			settings.Required = nil
-			attrs = &huma.Schema{Type: "object", Required: []string{"revision"}, Description: "Provide at most one of target_id or target_name. To permanently archive, send archived:true without other changes. Archived plans are read-only and cannot start new runs; existing runs continue.", Properties: map[string]*huma.Schema{"revision": {Type: "integer", Minimum: floatPtr(1)}, "name": {Type: "string"}, "target_id": {Type: "string"}, "target_name": {Type: "string"}, "settings": settings, "archived": {Type: "boolean"}}}
+			attrs = &huma.Schema{Type: "object", Required: []string{"revision"}, Description: "Provide at most one of target_id or target_name. Use port_set_id to select a set or settings.ports to save a separate inline selection. Send archived:true by itself to archive.", Properties: map[string]*huma.Schema{"revision": {Type: "integer", Minimum: floatPtr(1)}, "name": {Type: "string"}, "target_id": {Type: "string"}, "target_name": {Type: "string"}, "port_set_id": {Type: "string"}, "settings": settings, "archived": {Type: "boolean"}}}
 		}
 		example := map[string]any{"data": map[string]any{"type": requestTypeForOperation(operationID), "attributes": map[string]any{}}}
 		switch operationID {
@@ -153,13 +165,18 @@ func (a *API) register(method, path, operationID, summary string, model any, han
 		case "updateExclusion":
 			example["data"].(map[string]any)["id"] = "exclusion-id"
 			example["data"].(map[string]any)["attributes"] = map[string]any{"revision": 1, "entries": []string{"192.0.2.12"}}
+		case "createPortSet":
+			example["data"].(map[string]any)["attributes"] = map[string]any{"name": "Web", "ports": "80,443"}
+		case "updatePortSet":
+			example["data"].(map[string]any)["id"] = "port-set-id"
+			example["data"].(map[string]any)["attributes"] = map[string]any{"revision": 1, "ports": "80,443,8080"}
 		case "createScanPlan":
-			example["data"].(map[string]any)["attributes"] = map[string]any{"name": "Daily TCP", "target_name": "External Network"}
+			example["data"].(map[string]any)["attributes"] = map[string]any{"name": "Daily TCP", "target_name": "External Network", "port_set_id": "port-set-id"}
 		case "updateScanPlan":
 			example["data"].(map[string]any)["id"] = "scan-plan-id"
 			example["data"].(map[string]any)["attributes"] = map[string]any{"revision": 1, "settings": map[string]any{"ports": "443"}}
 		}
-		requestResource := requestResourceSchema(attrs, requestTypeForOperation(operationID), operationID == "updateTarget" || operationID == "updateTargetByName" || operationID == "updateExclusion" || operationID == "updateScanPlan")
+		requestResource := requestResourceSchema(attrs, requestTypeForOperation(operationID), strings.HasPrefix(operationID, "update"))
 		if operationID == "createScanPlan" || operationID == "updateScanPlan" {
 			requestResource.Properties["relationships"] = exclusionRelationshipSchema()
 		}
@@ -170,7 +187,7 @@ func (a *API) register(method, path, operationID, summary string, model any, han
 		op.Responses["503"] = &huma.Response{Description: "Unavailable", Content: map[string]*huma.MediaType{"application/json": {Schema: &huma.Schema{Type: "object", Properties: map[string]*huma.Schema{"error": {Type: "string"}}}}}}
 	} else {
 		status := 200
-		if operationID == "preflightScanPlan" || operationID == "createTarget" || operationID == "createExclusion" || operationID == "createScanPlan" {
+		if operationID == "preflightScanPlan" || strings.HasPrefix(operationID, "create") {
 			status = 201
 		}
 		if operationID == "startScanPlan" || operationID == "stopRun" {
@@ -229,6 +246,9 @@ func requestTypeForOperation(id string) string {
 	if id == "createExclusion" || id == "updateExclusion" {
 		return "exclusions"
 	}
+	if id == "createPortSet" || id == "updatePortSet" {
+		return "port-sets"
+	}
 	if id == "createScanPlan" || id == "updateScanPlan" {
 		return "scan-plans"
 	}
@@ -263,6 +283,9 @@ func resourceTypeForPath(path, operationID string) string {
 	}
 	if strings.HasPrefix(path, "/v1/exclusions") {
 		return "exclusions"
+	}
+	if strings.HasPrefix(path, portSetsPath) {
+		return "port-sets"
 	}
 	if strings.HasPrefix(path, "/v1/scan-plans") {
 		return "scan-plans"

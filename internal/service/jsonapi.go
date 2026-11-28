@@ -38,6 +38,9 @@ func requestResourceType(c fiber.Ctx) string {
 	if strings.HasPrefix(c.Path(), "/v1/exclusions") {
 		return "exclusions"
 	}
+	if strings.HasPrefix(c.Path(), portSetsPath) {
+		return "port-sets"
+	}
 	if strings.HasPrefix(c.Path(), "/v1/scan-plans") {
 		return "scan-plans"
 	}
@@ -85,6 +88,8 @@ func resourceType(c fiber.Ctx, v any) string {
 		return "targets"
 	case Exclusion:
 		return "exclusions"
+	case PortSet:
+		return "port-sets"
 	case ScanPlan:
 		return "scan-plans"
 	case ScanResult:
@@ -169,6 +174,14 @@ func makeResource(typ string, value any) (jsonAPIResource, error) {
 		}
 		resource.Relationships["target"] = map[string]any{"data": map[string]string{"type": "targets", "id": targetID}}
 	}
+	var portSetID string
+	_ = json.Unmarshal(attributes["port_set_id"], &portSetID)
+	if portSetID != "" {
+		if resource.Relationships == nil {
+			resource.Relationships = map[string]any{}
+		}
+		resource.Relationships["port-set"] = map[string]any{"data": map[string]string{"type": "port-sets", "id": portSetID}}
+	}
 	if plan, ok := value.(ScanPlan); ok && typ == "scan-plans" {
 		ids := make([]map[string]string, 0, len(plan.ExclusionIDs))
 		for _, id := range plan.ExclusionIDs {
@@ -227,7 +240,7 @@ func respondJSONAPI(c fiber.Ctx, status int, v any) error {
 			items = append(items, r)
 		}
 		doc := map[string]any{"data": items, "links": map[string]any{"self": string(c.Request().URI().RequestURI())}}
-		if c.Path() == "/v1/targets" || c.Path() == "/v1/exclusions" || c.Path() == "/v1/scan-plans" || strings.HasSuffix(c.Path(), "/runs") && strings.HasPrefix(c.Path(), "/v1/scan-plans/") || strings.HasSuffix(c.Path(), "/workers") && strings.HasPrefix(c.Path(), "/v1/runs/") {
+		if c.Path() == "/v1/targets" || c.Path() == "/v1/exclusions" || c.Path() == portSetsPath || c.Path() == "/v1/scan-plans" || strings.HasSuffix(c.Path(), "/runs") && strings.HasPrefix(c.Path(), "/v1/scan-plans/") || strings.HasSuffix(c.Path(), "/workers") && strings.HasPrefix(c.Path(), "/v1/runs/") {
 			limit, _ := strconv.Atoi(c.Query("limit", "100"))
 			if len(items) == limit && limit > 0 {
 				q := url.Values{}
@@ -250,6 +263,8 @@ func respondJSONAPI(c fiber.Ctx, status int, v any) error {
 		r.Links = map[string]any{"self": "/v1/targets/" + r.ID}
 	case "exclusions":
 		r.Links = map[string]any{"self": "/v1/exclusions/" + r.ID}
+	case "port-sets":
+		r.Links = map[string]any{"self": portSetsPath + "/" + r.ID}
 	case "scan-plans":
 		r.Links = map[string]any{"self": "/v1/scan-plans/" + r.ID}
 	case "scan-preflights":
