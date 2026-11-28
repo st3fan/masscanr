@@ -53,6 +53,15 @@ func TestDevelopmentSeed(t *testing.T) {
 		targetByID[target.ID] = target
 	}
 
+	sets, err := store.ListPortSets(ctx, "", 10)
+	if err != nil || len(sets) != 3 {
+		t.Fatalf("expected three Port Sets: %+v (%v)", sets, err)
+	}
+	setNames := make(map[string]string)
+	for _, set := range sets {
+		setNames[set.ID] = set.Name
+	}
+
 	response = request(app, "GET", "/v1/scan-plans", "")
 	var plans []ScanPlan
 	if err = decodeTestList(response.Body.Bytes(), &plans); response.Code != http.StatusOK || err != nil || len(plans) != 3 {
@@ -62,6 +71,16 @@ func TestDevelopmentSeed(t *testing.T) {
 		want := wants[targetByID[plan.TargetID].Name]
 		if plan.ArchivedAt == nil || plan.Name != want.plan || plan.Settings.Ports != want.ports {
 			t.Fatalf("unexpected fixture ScanPlan %+v", plan)
+		}
+		if targetByID[plan.TargetID].Name == "PepsiCo" {
+			var names []string
+			for _, id := range plan.PortSetIDs {
+				names = append(names, setNames[id])
+			}
+			slices.Sort(names)
+			if !slices.Equal(names, []string{"Databases", "Web"}) {
+				t.Fatalf("expected separate Web and Databases sets, got %v", names)
+			}
 		}
 		preflight := request(app, "POST", "/v1/scan-plans/"+plan.ID+"/preflight", "")
 		if preflight.Code != http.StatusConflict {

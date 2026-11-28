@@ -71,7 +71,7 @@ func TestFreshDomainSchemaConstraints(t *testing.T) {
 	store := testStore(t)
 	ctx := context.Background()
 	var version int
-	if err := store.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 10 {
+	if err := store.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 11 {
 		t.Fatalf("schema version %d: %v", version, err)
 	}
 	now := time.Now().UTC()
@@ -89,21 +89,25 @@ func TestFreshDomainSchemaConstraints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const insert = `INSERT INTO masscanr.scan_plans(id,target_id,port_set_id,name,revision,provider,settings,created_at,updated_at)
-VALUES($1,$2,$3,$4,1,$5,'{}',$6,$6)`
-	if _, err := store.Pool.Exec(ctx, insert, planID, targetID, set.ID, "Daily", "vultr", now); err != nil {
+	const insert = `INSERT INTO masscanr.scan_plans(id,target_id,name,revision,provider,settings,created_at,updated_at)
+VALUES($1,$2,$3,1,$4,'{}',$5,$5)`
+	if _, err := store.Pool.Exec(ctx, insert, planID, targetID, "Daily", "vultr", now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Pool.Exec(ctx, insert, newID(), targetID, set.ID, "Other", "digitalocean", now); err != nil {
+	if _, err := store.Pool.Exec(ctx, insert, newID(), targetID, "Other", "digitalocean", now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Pool.Exec(ctx, insert, newID(), newID(), set.ID, "Bad", "vultr", now); err == nil {
+	if _, err := store.Pool.Exec(ctx, insert, newID(), newID(), "Bad", "vultr", now); err == nil {
 		t.Fatal("accepted plan with missing Target")
 	}
-	if _, err := store.Pool.Exec(ctx, insert, newID(), targetID, set.ID, "Bad", "other", now); err == nil {
+	if _, err := store.Pool.Exec(ctx, insert, newID(), targetID, "Bad", "other", now); err == nil {
 		t.Fatal("accepted unsupported provider")
 	}
-	if _, err := store.Pool.Exec(ctx, insert, newID(), targetID, newID(), "Bad", "vultr", now); err == nil {
+	const link = `INSERT INTO masscanr.scan_plan_port_sets(scan_plan_id,port_set_id) VALUES($1,$2)`
+	if _, err := store.Pool.Exec(ctx, link, planID, set.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Pool.Exec(ctx, link, planID, newID()); err == nil {
 		t.Fatal("accepted plan with missing Port Set")
 	}
 }
@@ -122,7 +126,7 @@ UPDATE masscanr.version SET version=4;`); err != nil {
 	}
 	t.Cleanup(reopened.Pool.Close)
 	var version int
-	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 10 {
+	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 11 {
 		t.Fatalf("migrated schema version %d: %v", version, err)
 	}
 	target, err := reopened.CreateTarget(ctx, "Scope", []string{"192.0.2.0/24"})
@@ -148,6 +152,7 @@ func TestVersion6ScanPlanArchiveMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := store.Pool.Exec(ctx, `ALTER TABLE masscanr.scan_plans DROP COLUMN archived_at;
+DROP TABLE masscanr.scan_plan_port_sets;
 UPDATE masscanr.version SET version=6;`); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +162,7 @@ UPDATE masscanr.version SET version=6;`); err != nil {
 	}
 	t.Cleanup(reopened.Pool.Close)
 	var version int
-	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 10 {
+	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 11 {
 		t.Fatalf("migrated schema version %d: %v", version, err)
 	}
 	got, err := reopened.GetScanPlan(ctx, plan.ID)

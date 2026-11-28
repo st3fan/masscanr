@@ -191,6 +191,11 @@ func makeResource(typ string, value any) (jsonAPIResource, error) {
 			resource.Relationships = map[string]any{}
 		}
 		resource.Relationships["exclusions"] = map[string]any{"data": ids}
+		sets := make([]map[string]string, 0, len(plan.PortSetIDs))
+		for _, id := range plan.PortSetIDs {
+			sets = append(sets, map[string]string{"type": "port-sets", "id": id})
+		}
+		resource.Relationships["port-sets"] = map[string]any{"data": sets}
 	}
 	if typ == "runs" {
 		var plan map[string]json.RawMessage

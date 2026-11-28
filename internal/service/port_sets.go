@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/st3fan/masscanr/internal/runapi"
 	"github.com/st3fan/masscanr/internal/scan"
 )
 
@@ -152,27 +154,78 @@ func (s *Store) UpdatePortSet(ctx context.Context, id string, patch PortSetPatch
 	return set, err
 }
 
-// Resolve the requested set within the plan write transaction. Legacy inline
+// Apply the linked sets in ID order so selection order never affects scope.
+func (plan *ScanPlan) setPortSets(sets []PortSet) error {
+	if len(sets) == 0 {
+		return fmt.Errorf("scan plan requires at least one Port Set")
+	}
+	plan.portSets = sets
+	plan.PortSetID = ""
+	plan.PortSetIDs = make([]string, 0, len(sets))
+	plan.ArchivedPortSetIDs = nil
+	specs := make([]string, 0, len(sets))
+	for _, set := range sets {
+		plan.PortSetIDs = append(plan.PortSetIDs, set.ID)
+		specs = append(specs, set.Ports)
+		if set.ArchivedAt != nil {
+			plan.ArchivedPortSetIDs = append(plan.ArchivedPortSetIDs, set.ID)
+		}
+	}
+	if len(sets) == 1 {
+		plan.PortSetID = sets[0].ID
+		plan.Settings.Ports = sets[0].Ports
+		return nil
+	}
+	ports, err := normalizePortSpec(strings.Join(specs, ","))
+	if err == nil {
+		plan.Settings.Ports = ports
+	}
+	return err
+}
+
+func queryPortSets(ctx context.Context, tx pgx.Tx, query string, arg any) ([]PortSet, error) {
+	rows, err := tx.Query(ctx, query, arg)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var sets []PortSet
+	for rows.Next() {
+		set, err := scanPortSet(rows)
+		if err != nil {
+			return nil, err
+		}
+		sets = append(sets, set)
+	}
+	return sets, rows.Err()
+}
+
+// Resolve the selection inside the plan write transaction. Legacy inline
 // edits get a separate set so they cannot change another plan's scope.
-func bindPlanPortSet(ctx context.Context, tx pgx.Tx, plan *ScanPlan, previous *ScanPlan, selectedID string, inline bool) error {
-	if selectedID != "" {
-		set, err := readPortSet(ctx, tx, selectedID)
+func bindPlanPortSets(ctx context.Context, tx pgx.Tx, plan *ScanPlan, previous *ScanPlan, selectedIDs []string, inline bool) error {
+	if selectedIDs != nil {
+		sets, err := queryPortSets(ctx, tx, `SELECT `+portSetColumns+`
+FROM masscanr.port_sets WHERE id=ANY($1) ORDER BY id`, selectedIDs)
 		if err != nil {
 			return err
 		}
-		if set.ArchivedAt != nil {
-			return ErrConflict
+		if len(sets) != len(selectedIDs) {
+			return ErrNotFound
 		}
-		plan.PortSetID, plan.Settings.Ports = set.ID, set.Ports
+		if err = plan.setPortSets(sets); err != nil {
+			return err
+		}
+		if len(plan.ArchivedPortSetIDs) > 0 {
+			return fmt.Errorf("%w: select active Port Sets", ErrConflict)
+		}
 		return nil
 	}
 	if previous != nil && !inline {
-		plan.PortSetID, plan.Settings.Ports = previous.PortSetID, previous.Settings.Ports
-		return nil
+		return plan.setPortSets(previous.portSets)
 	}
 	ports, err := normalizePortSpec(plan.Settings.Ports)
 	if err != nil {
-		return err
+		return invalidPlanSettings{err}
 	}
 	if previous != nil {
 		prior, err := normalizePortSpec(previous.Settings.Ports)
@@ -180,27 +233,52 @@ func bindPlanPortSet(ctx context.Context, tx pgx.Tx, plan *ScanPlan, previous *S
 			return err
 		}
 		if ports == prior {
-			plan.PortSetID, plan.Settings.Ports = previous.PortSetID, previous.Settings.Ports
-			return nil
+			return plan.setPortSets(previous.portSets)
+		}
+		if len(previous.PortSetIDs) > 1 {
+			return fmt.Errorf("%w: use port_set_ids to change a multi-set selection", ErrConflict)
 		}
 	}
 	set := newPortSet(plan.Name, ports, plan.UpdatedAt)
 	if err = insertPortSet(ctx, tx, set); err != nil {
 		return err
 	}
-	plan.PortSetID, plan.Settings.Ports = set.ID, set.Ports
-	return nil
+	return plan.setPortSets([]PortSet{set})
 }
 
-func validateFrozenPortSet(ctx context.Context, tx pgx.Tx, portSetID string, preflight Plan) error {
-	if preflight.PortSetID != portSetID {
+func writePlanPortSets(ctx context.Context, tx pgx.Tx, plan ScanPlan) error {
+	_, err := tx.Exec(ctx, `INSERT INTO masscanr.scan_plan_port_sets(scan_plan_id,port_set_id)
+SELECT $1,unnest($2::text[])`, plan.ID, plan.PortSetIDs)
+	return err
+}
+
+func freezePortSets(preflight *Plan, sets []PortSet) {
+	preflight.PortSets = make([]runapi.PortSetSnapshot, 0, len(sets))
+	for _, set := range sets {
+		preflight.PortSets = append(preflight.PortSets, runapi.PortSetSnapshot{ID: set.ID, Name: set.Name, Revision: set.Revision})
+	}
+	if len(sets) == 1 {
+		set := sets[0]
+		preflight.PortSetID, preflight.PortSetName, preflight.PortSetRevision = set.ID, set.Name, set.Revision
+	}
+}
+
+func validateFrozenPortSets(plan ScanPlan, preflight Plan) error {
+	if len(plan.ArchivedPortSetIDs) > 0 {
 		return ErrConflict
 	}
-	set, err := readPortSet(ctx, tx, portSetID)
-	if err != nil {
-		return err
+	var current Plan
+	freezePortSets(&current, plan.portSets)
+	if len(preflight.PortSets) == 0 {
+		// Previously frozen single-set reviews remain valid with identical scope.
+		if current.PortSetID == "" || current.PortSetID != preflight.PortSetID || current.PortSetRevision != preflight.PortSetRevision {
+			return ErrConflict
+		}
+	} else if !slices.Equal(current.PortSets, preflight.PortSets) {
+		return ErrConflict
 	}
-	if set.ArchivedAt != nil || set.Revision != preflight.PortSetRevision {
+	ports, err := normalizePortSpec(plan.Settings.Ports)
+	if err != nil || ports != preflight.Config.PortSpec() {
 		return ErrConflict
 	}
 	return nil

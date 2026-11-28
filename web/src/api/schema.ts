@@ -499,6 +499,12 @@ export interface components {
             /** Format: int64 */
             Scan: number;
         };
+        runapiPortSetSnapshot: {
+            id: string;
+            name: string;
+            /** Format: int64 */
+            revision: number;
+        };
         runapiPreflight: {
             config: components["schemas"]["scanConfig"];
             /** Format: int64 */
@@ -513,6 +519,7 @@ export interface components {
             port_set_name?: string;
             /** Format: int64 */
             port_set_revision?: number;
+            port_sets?: components["schemas"]["runapiPortSetSnapshot"][] | null;
             requested_scope?: string[] | null;
             requires_confirmation: boolean;
             scan_plan_id?: string;
@@ -6006,7 +6013,7 @@ export interface operations {
                      *             "archived_at": null,
                      *             "created_at": "0001-01-01T00:00:00Z",
                      *             "name": "",
-                     *             "port_set_id": "",
+                     *             "port_set_ids": null,
                      *             "revision": 0,
                      *             "settings": {
                      *               "backend": "",
@@ -6033,10 +6040,12 @@ export interface operations {
                             attributes: {
                                 /** Format: date-time */
                                 archived_at: string | null;
+                                archived_port_set_ids?: string[] | null;
                                 /** Format: date-time */
                                 created_at: string;
                                 name: string;
-                                port_set_id: string;
+                                port_set_id?: string;
+                                port_set_ids: string[] | null;
                                 /** Format: int64 */
                                 revision: number;
                                 settings: components["schemas"]["serviceScanPlanSettings"];
@@ -6319,7 +6328,10 @@ export interface operations {
                  *       "data": {
                  *         "attributes": {
                  *           "name": "Daily TCP",
-                 *           "port_set_id": "port-set-id",
+                 *           "port_set_ids": [
+                 *             "web-port-set-id",
+                 *             "database-port-set-id"
+                 *           ],
                  *           "target_name": "External Network"
                  *         },
                  *         "type": "scan-plans"
@@ -6328,10 +6340,12 @@ export interface operations {
                  */
                 "application/vnd.api+json": {
                     data: {
-                        /** @description Provide exactly one of target_id or target_name. Select a Port Set with port_set_id or provide legacy inline settings.ports. */
+                        /** @description Provide exactly one of target_id or target_name. Provide port_set_ids for a named selection. The effective ports are the union of the selected sets. Legacy single-set and inline settings.ports inputs are supported. */
                         attributes: {
                             name: string;
+                            /** @deprecated */
                             port_set_id?: string;
+                            port_set_ids?: string[];
                             settings?: {
                                 backend: string;
                                 cleanup_timeout: string;
@@ -6378,7 +6392,7 @@ export interface operations {
                      *           "archived_at": null,
                      *           "created_at": "0001-01-01T00:00:00Z",
                      *           "name": "",
-                     *           "port_set_id": "",
+                     *           "port_set_ids": null,
                      *           "revision": 0,
                      *           "settings": {
                      *             "backend": "",
@@ -6404,10 +6418,12 @@ export interface operations {
                             attributes: {
                                 /** Format: date-time */
                                 archived_at: string | null;
+                                archived_port_set_ids?: string[] | null;
                                 /** Format: date-time */
                                 created_at: string;
                                 name: string;
-                                port_set_id: string;
+                                port_set_id?: string;
+                                port_set_ids: string[] | null;
                                 /** Format: int64 */
                                 revision: number;
                                 settings: components["schemas"]["serviceScanPlanSettings"];
@@ -6700,7 +6716,7 @@ export interface operations {
                      *           "archived_at": null,
                      *           "created_at": "0001-01-01T00:00:00Z",
                      *           "name": "",
-                     *           "port_set_id": "",
+                     *           "port_set_ids": null,
                      *           "revision": 0,
                      *           "settings": {
                      *             "backend": "",
@@ -6726,10 +6742,12 @@ export interface operations {
                             attributes: {
                                 /** Format: date-time */
                                 archived_at: string | null;
+                                archived_port_set_ids?: string[] | null;
                                 /** Format: date-time */
                                 created_at: string;
                                 name: string;
-                                port_set_id: string;
+                                port_set_id?: string;
+                                port_set_ids: string[] | null;
                                 /** Format: int64 */
                                 revision: number;
                                 settings: components["schemas"]["serviceScanPlanSettings"];
@@ -7025,11 +7043,13 @@ export interface operations {
                  */
                 "application/vnd.api+json": {
                     data: {
-                        /** @description Provide at most one of target_id or target_name. Use port_set_id to select a set or settings.ports to save a separate inline selection. Send archived:true by itself to archive. */
+                        /** @description Provide at most one of target_id or target_name. Provide port_set_ids to replace the selection and use the union of its ports. Legacy single-set and inline inputs can change single-set plans. Send archived:true by itself to archive. */
                         attributes: {
                             archived?: boolean;
                             name?: string;
+                            /** @deprecated */
                             port_set_id?: string;
+                            port_set_ids?: string[];
                             revision: number;
                             settings?: {
                                 backend?: string;
@@ -7077,7 +7097,7 @@ export interface operations {
                      *           "archived_at": null,
                      *           "created_at": "0001-01-01T00:00:00Z",
                      *           "name": "",
-                     *           "port_set_id": "",
+                     *           "port_set_ids": null,
                      *           "revision": 0,
                      *           "settings": {
                      *             "backend": "",
@@ -7103,10 +7123,12 @@ export interface operations {
                             attributes: {
                                 /** Format: date-time */
                                 archived_at: string | null;
+                                archived_port_set_ids?: string[] | null;
                                 /** Format: date-time */
                                 created_at: string;
                                 name: string;
-                                port_set_id: string;
+                                port_set_id?: string;
+                                port_set_ids: string[] | null;
                                 /** Format: int64 */
                                 revision: number;
                                 settings: components["schemas"]["serviceScanPlanSettings"];
@@ -7450,6 +7472,7 @@ export interface operations {
                                 port_set_name?: string;
                                 /** Format: int64 */
                                 port_set_revision?: number;
+                                port_sets?: components["schemas"]["runapiPortSetSnapshot"][] | null;
                                 requested_scope?: string[] | null;
                                 requires_confirmation: boolean;
                                 scan_plan_id?: string;

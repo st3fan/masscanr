@@ -145,11 +145,11 @@ func (a *API) register(method, path, operationID, summary string, model any, han
 		case "createScanPlan":
 			settings := a.attributesSchema(ScanPlanSettings{})
 			settings.Required = slices.DeleteFunc(settings.Required, func(name string) bool { return name == "ports" })
-			attrs = &huma.Schema{Type: "object", Required: []string{"name"}, Description: "Provide exactly one of target_id or target_name. Select a Port Set with port_set_id or provide legacy inline settings.ports.", Properties: map[string]*huma.Schema{"name": {Type: "string"}, "target_id": {Type: "string"}, "target_name": {Type: "string"}, "port_set_id": {Type: "string"}, "settings": settings}}
+			attrs = &huma.Schema{Type: "object", Required: []string{"name"}, Description: "Provide exactly one of target_id or target_name. Provide port_set_ids for a named selection. The effective ports are the union of the selected sets. Legacy single-set and inline settings.ports inputs are supported.", Properties: map[string]*huma.Schema{"name": {Type: "string"}, "target_id": {Type: "string"}, "target_name": {Type: "string"}, "port_set_id": {Type: "string", Deprecated: true}, "port_set_ids": {Type: "array", Items: &huma.Schema{Type: "string"}, MinItems: intPtr(1), UniqueItems: true}, "settings": settings}}
 		case "updateScanPlan":
 			settings := a.attributesSchema(ScanPlanSettings{})
 			settings.Required = nil
-			attrs = &huma.Schema{Type: "object", Required: []string{"revision"}, Description: "Provide at most one of target_id or target_name. Use port_set_id to select a set or settings.ports to save a separate inline selection. Send archived:true by itself to archive.", Properties: map[string]*huma.Schema{"revision": {Type: "integer", Minimum: floatPtr(1)}, "name": {Type: "string"}, "target_id": {Type: "string"}, "target_name": {Type: "string"}, "port_set_id": {Type: "string"}, "settings": settings, "archived": {Type: "boolean"}}}
+			attrs = &huma.Schema{Type: "object", Required: []string{"revision"}, Description: "Provide at most one of target_id or target_name. Provide port_set_ids to replace the selection and use the union of its ports. Legacy single-set and inline inputs can change single-set plans. Send archived:true by itself to archive.", Properties: map[string]*huma.Schema{"revision": {Type: "integer", Minimum: floatPtr(1)}, "name": {Type: "string"}, "target_id": {Type: "string"}, "target_name": {Type: "string"}, "port_set_id": {Type: "string", Deprecated: true}, "port_set_ids": {Type: "array", Items: &huma.Schema{Type: "string"}, MinItems: intPtr(1), UniqueItems: true}, "settings": settings, "archived": {Type: "boolean"}}}
 		}
 		example := map[string]any{"data": map[string]any{"type": requestTypeForOperation(operationID), "attributes": map[string]any{}}}
 		switch operationID {
@@ -171,7 +171,7 @@ func (a *API) register(method, path, operationID, summary string, model any, han
 			example["data"].(map[string]any)["id"] = "port-set-id"
 			example["data"].(map[string]any)["attributes"] = map[string]any{"revision": 1, "ports": "80,443,8080"}
 		case "createScanPlan":
-			example["data"].(map[string]any)["attributes"] = map[string]any{"name": "Daily TCP", "target_name": "External Network", "port_set_id": "port-set-id"}
+			example["data"].(map[string]any)["attributes"] = map[string]any{"name": "Daily TCP", "target_name": "External Network", "port_set_ids": []string{"web-port-set-id", "database-port-set-id"}}
 		case "updateScanPlan":
 			example["data"].(map[string]any)["id"] = "scan-plan-id"
 			example["data"].(map[string]any)["attributes"] = map[string]any{"revision": 1, "settings": map[string]any{"ports": "443"}}

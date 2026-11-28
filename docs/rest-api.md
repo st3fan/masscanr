@@ -79,16 +79,21 @@ Create a Target, Port Set, and ScanPlan:
 ```
 
 ```json
-{"data":{"type":"scan-plans","attributes":{"name":"Routine inventory","target_name":"External network","port_set_id":"<port-set-id>"}}}
+{"data":{"type":"scan-plans","attributes":{"name":"Routine inventory","target_name":"External network","port_set_ids":["<web-port-set-id>","<database-port-set-id>"]}}}
 ```
 
 The example addresses are documentation-only. Omitted ScanPlan `settings` use
 server defaults. A supplied settings object specifies `backend`, `provider`,
 `workers`, `rate`, `region`, `instance_type`, `timeout`, and
 `cleanup_timeout`. Supported providers are `vultr` and `digitalocean`.
-Pass `port_set_id` for a named selection or `settings.ports` for an inline
-selection. An inline edit that changes the ports creates a separate set for
-that plan. Read responses include the effective `settings.ports`.
+Pass a nonempty `port_set_ids` array of distinct IDs for a named selection.
+The effective scope is the union of the selected sets. Responses include
+`port_set_ids`, the `port-sets` relationship, and the combined TCP range in
+`settings.ports`. Pass a new array to replace the selection.
+The singular `port_set_id` and inline `settings.ports` inputs support legacy
+single-set clients. An inline edit that changes the ports creates a separate
+set for a single-set plan. Changing the selection on a multi-set plan requires
+`port_set_ids`.
 `PATCH` accepts partial settings and a matching `revision`:
 
 ```json
@@ -97,9 +102,9 @@ that plan. Read responses include the effective `settings.ports`.
 
 Edit a Port Set with its current `revision` and a new `name`, `ports`, or both.
 To archive, send its current `revision` and `archived:true`. A set change applies
-when linked plans request their next preflight. An active plan can select a
-different set after its current set is archived. On upgrade, each existing
-plan gets its own set with the same effective ports.
+when linked plans request their next preflight. Replace any archived selections
+before executing. On upgrade, older inline plans get their own equivalent
+Port Set. Plans with a single linked set retain that selection.
 
 To permanently archive a ScanPlan, send `archived:true` with its current
 revision and no other changes. Archived plans remain readable in lists, detail,
@@ -183,9 +188,11 @@ scope and workload, and saves a ten-minute preflight. Check `config.Targets`,
 attributes before starting. Resolution provenance and all effective settings are
 frozen in the preflight and copied into the run. Starting does not do another
 RIPE lookup. More than 1,000,000 planned probes require explicit `confirm:true`.
-Preflight includes `port_set_id`, `port_set_revision`, and the exact
-`config.Ports`. Request a fresh preflight after a Port Set edit, archive, or
-replacement, and after upgrading from schema 9.
+Preflight includes every selected set's ID, name, and revision in `port_sets`
+and the exact union in `config.Ports`. Single-set preflights also retain
+`port_set_id` and `port_set_revision` for older clients. Request a fresh
+preflight after editing, archiving, or replacing any selected set, and after
+upgrading from schema 9 or earlier.
 
 Start with an `Idempotency-Key` header and a body like:
 

@@ -61,7 +61,6 @@ CREATE TABLE IF NOT EXISTS masscanr.port_sets (
 CREATE TABLE IF NOT EXISTS masscanr.scan_plans (
     id text PRIMARY KEY,
     target_id text NOT NULL REFERENCES masscanr.targets(id),
-    port_set_id text NOT NULL REFERENCES masscanr.port_sets(id),
     name text NOT NULL CHECK (length(trim(name)) > 0),
     revision bigint NOT NULL CHECK (revision > 0),
     provider text NOT NULL CHECK (provider IN ('vultr', 'digitalocean')),
@@ -71,6 +70,12 @@ CREATE TABLE IF NOT EXISTS masscanr.scan_plans (
     archived_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS scan_plans_target ON masscanr.scan_plans(target_id, id);
+CREATE TABLE IF NOT EXISTS masscanr.scan_plan_port_sets (
+    scan_plan_id text NOT NULL REFERENCES masscanr.scan_plans(id),
+    port_set_id text NOT NULL REFERENCES masscanr.port_sets(id),
+    PRIMARY KEY (scan_plan_id, port_set_id)
+);
+CREATE INDEX IF NOT EXISTS scan_plan_port_sets_set ON masscanr.scan_plan_port_sets(port_set_id, scan_plan_id);
 CREATE TABLE IF NOT EXISTS masscanr.scan_plan_exclusions (
     scan_plan_id text NOT NULL REFERENCES masscanr.scan_plans(id),
     exclusion_id text NOT NULL REFERENCES masscanr.exclusions(id),
@@ -217,5 +222,14 @@ FROM legacy JOIN copied ON copied.id = legacy.set_id WHERE p.id = legacy.plan_id
 ALTER TABLE masscanr.scan_plans ALTER COLUMN port_set_id SET NOT NULL;
 CREATE INDEX IF NOT EXISTS scan_plans_port_set ON masscanr.scan_plans(port_set_id);
 UPDATE masscanr.version SET version=10;`)
+	return err
+}
+
+func migratePlanPortSetSelections(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `
+INSERT INTO masscanr.scan_plan_port_sets(scan_plan_id,port_set_id)
+SELECT id,port_set_id FROM masscanr.scan_plans;
+ALTER TABLE masscanr.scan_plans DROP COLUMN port_set_id;
+UPDATE masscanr.version SET version=11;`)
 	return err
 }
