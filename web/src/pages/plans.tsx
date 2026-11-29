@@ -4,10 +4,17 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError, api, nextCursor, type ScanPlan } from '@/api/client'
+import {
+  ApiError,
+  api,
+  nextCursor,
+  planPortSetIDs,
+  type ScanPlan,
+  type ScanRun,
+} from '@/api/client'
 import { queries } from '@/api/queries'
 import { DataTable } from '@/components/data-table'
-import { formatTime } from '@/components/domain'
+import { formatTime, providerName, StatusBadge } from '@/components/domain'
 import { PageHeader } from '@/components/layout'
 import { useCursorPagination } from '@/components/pagination'
 import { ErrorState, LoadingState } from '@/components/states'
@@ -48,7 +55,10 @@ const columns: ColumnDef<ScanPlan>[] = [
     ),
   },
   { header: 'Ports', cell: ({ row }) => <code>{row.original.attributes.settings.ports}</code> },
-  { header: 'Backend', cell: ({ row }) => row.original.attributes.settings.backend },
+  {
+    header: 'VPS provider',
+    cell: ({ row }) => providerName(row.original.attributes.settings.provider),
+  },
   { header: 'Workers', cell: ({ row }) => row.original.attributes.settings.workers },
   {
     header: 'Status',
@@ -69,7 +79,7 @@ export function PlansPage() {
       <PageHeader
         eyebrow="Scan configuration"
         title="Scan plans"
-        description="Reusable execution settings associated with an authorized target."
+        description="Combine a Target, Port Sets, and a VPS provider in a reusable plan."
         action={
           <Link to="/scan-plans/new" className={buttonVariants({})}>
             <Plus /> Create scan plan
@@ -85,7 +95,7 @@ export function PlansPage() {
           data={query.data.data}
           columns={columns}
           emptyTitle="No scan plans configured"
-          emptyDescription="Create a scan plan for an active Target."
+          emptyDescription="Create a scan plan with an active Target and Port Set."
           previous={page.hasPrevious}
           next={!!nextCursor(query.data.links?.next)}
           onPrevious={page.previous}
@@ -98,12 +108,93 @@ export function PlansPage() {
     </>
   )
 }
+
+function PlanPortSet({ id, archived }: { id: string; archived: boolean }) {
+  const query = useQuery(queries.portSet(id))
+  const set = query.data?.data
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Link to={`/port-sets/${id}`} className="text-primary hover:underline">
+        {set?.attributes.name ?? id}
+      </Link>
+      {archived && <Badge variant="secondary">Archived</Badge>}
+    </span>
+  )
+}
+
+const historyColumns: ColumnDef<ScanRun>[] = [
+  {
+    header: 'Run',
+    cell: ({ row }) => (
+      <Link
+        to={`/runs/${row.original.id}`}
+        className="font-mono font-medium text-primary hover:underline"
+        aria-label={`View run ${row.original.id}`}
+      >
+        {row.original.id.slice(0, 12)}…
+      </Link>
+    ),
+  },
+  { header: 'Created', cell: ({ row }) => formatTime(row.original.attributes.created_at) },
+  {
+    header: 'Status',
+    cell: ({ row }) => {
+      const { phase, active, sample } = row.original.attributes
+      return (
+        <div className="flex items-center gap-2">
+          <StatusBadge phase={phase} active={active} />
+          {sample && <Badge variant="outline">Sample</Badge>}
+        </div>
+      )
+    },
+  },
+]
+
+function PlanRunHistory({ id }: { id: string }) {
+  const page = useCursorPagination()
+  const query = useQuery(queries.runs(20, page.cursor, id))
+  const next = nextCursor(query.data?.links?.next)
+  return (
+    <Card className="mt-6">
+      <CardHeader>
+        <CardTitle>Run history</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {query.isPending ? (
+          <LoadingState />
+        ) : query.error ? (
+          <ErrorState error={query.error} retry={() => query.refetch()} />
+        ) : (
+          <DataTable
+            data={query.data.data}
+            columns={historyColumns}
+            emptyTitle="No runs yet"
+            emptyDescription="Runs from this plan will appear here."
+            previous={page.hasPrevious}
+            next={!!next}
+            onPrevious={page.previous}
+            onNext={() => {
+              if (next) page.next(next)
+            }}
+          />
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 export function PlanDetailPage() {
   const { id = '' } = useParams()
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [archiveConflict, setArchiveConflict] = useState(false)
   const queryClient = useQueryClient()
   const query = useQuery({ queryKey: ['plan', id], queryFn: ({ signal }) => api.plan(id, signal) })
+  const targetID = query.data?.data.attributes.target_id ?? ''
+  const target = useQuery({
+    queryKey: ['target', targetID],
+    queryFn: ({ signal }) => api.target(targetID, signal),
+    enabled: !!targetID,
+  })
   const archive = useMutation({
     mutationFn: (revision: number) => api.archivePlan(id, revision),
     onSuccess: async () => {
@@ -121,11 +212,22 @@ export function PlanDetailPage() {
   const plan = query.data.data
   const settings = plan.attributes.settings
   const archived = !!plan.attributes.archived_at
+  const archivedPortSetIDs = new Set(plan.attributes.archived_port_set_ids)
   const fields = [
     ['Target', <TargetLink id={plan.attributes.target_id} />],
-    ['Ports', settings.ports],
+    [
+      'Port Sets',
+      <ul className="space-y-1">
+        {planPortSetIDs(plan).map((id) => (
+          <li key={id}>
+            <PlanPortSet id={id} archived={archivedPortSetIDs.has(id)} />
+          </li>
+        ))}
+      </ul>,
+    ],
+    ['VPS provider', providerName(settings.provider)],
+    ['TCP ports', settings.ports],
     ['Backend', settings.backend],
-    ['Provider', settings.provider],
     ['Region', settings.region],
     ['Instance type', settings.instance_type],
     ['Requested workers', settings.workers],
@@ -206,7 +308,8 @@ export function PlanDetailPage() {
           )}
         </div>
       )}
-      <Card>
+      {!archived && <ScanStart key={`execute-${plan.id}`} plan={plan} target={target.data?.data} />}
+      <Card className="mt-6">
         <CardHeader>
           <CardTitle>Configuration</CardTitle>
         </CardHeader>
@@ -223,7 +326,7 @@ export function PlanDetailPage() {
           </dl>
         </CardContent>
       </Card>
-      {!archived && <ScanStart key={plan.id} plan={plan} />}
+      <PlanRunHistory key={`history-${plan.id}`} id={plan.id} />
     </>
   )
 }

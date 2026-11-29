@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, api, type ScanPlan, type ScanPreflight } from '@/api/client'
+import { ApiError, api, type ScanPlan, type ScanPreflight, type Target } from '@/api/client'
 import { formatTime } from '@/components/domain'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -126,6 +126,21 @@ function PreflightReview({ preflight }: { preflight: ScanPreflight }) {
           {a.target_id ?? 'Unknown'} · {a.target_revision ?? 'Unknown'}
         </Detail>
         <Detail label="ScanPlan revision">{a.scan_plan_revision ?? 'Unknown'}</Detail>
+        {a.port_sets?.length ? (
+          <Detail label="Port Sets">
+            <ul className="space-y-1">
+              {a.port_sets.map((set) => (
+                <li key={set.id}>
+                  {set.name} · Revision {set.revision}
+                </li>
+              ))}
+            </ul>
+          </Detail>
+        ) : a.port_set_revision ? (
+          <Detail label="Port Set">
+            {a.port_set_name ?? a.port_set_id} · Revision {a.port_set_revision}
+          </Detail>
+        ) : null}
         <Detail label="Ports">{cfg.Ports?.join(', ') || 'None'}</Detail>
         <Detail label="Backend">{cfg.Backend}</Detail>
         <Detail label="Provider">{cfg.Provider}</Detail>
@@ -180,7 +195,7 @@ function PreflightReview({ preflight }: { preflight: ScanPreflight }) {
   )
 }
 
-export function ScanStart({ plan }: { plan: ScanPlan }) {
+export function ScanStart({ plan, target }: { plan: ScanPlan; target?: Target }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [preflight, setPreflight] = useState<ScanPreflight | null>(null)
@@ -190,8 +205,16 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
+  const executionBlocked = target?.attributes.archived_at
+    ? 'Choose an active Target in Edit scan plan before executing.'
+    : target?.attributes.sample
+      ? 'This plan uses a sample Target. Choose an authorized live Target to run it.'
+      : plan.attributes.archived_port_set_ids?.length
+        ? 'Replace the archived Port Sets in this plan before executing it.'
+        : ''
+
   async function requestPreflight() {
-    if (attempt || loadingPreflight || starting) return
+    if (executionBlocked || attempt || loadingPreflight || starting) return
     setLoadingPreflight(true)
     setMessage(null)
     setPreflight(null)
@@ -205,7 +228,7 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
     } catch (error) {
       setMessage(
         error instanceof ApiError && error.status === 409
-          ? 'The ScanPlan or Target changed or was archived. Reload the ScanPlan before requesting another preflight.'
+          ? 'The ScanPlan, Target, or Port Set changed or was archived. Reload the ScanPlan before trying again.'
           : error instanceof Error
             ? error.message
             : 'Could not create a preflight.',
@@ -233,7 +256,7 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
         setPreflight(null)
         setMessage(
           error.status === 409
-            ? 'Start was rejected. The preflight may be stale or expired, the Target or ScanPlan may be archived, or another run may be active. Check Runs, then request a fresh preflight.'
+            ? 'Start was rejected. The preflight may be stale or expired, a selected resource may be archived, or another run may be active. Check Runs, then request a fresh preflight.'
             : `Start was rejected: ${error.message}. Check the ScanPlan before requesting a fresh preflight.`,
         )
       } else {
@@ -251,7 +274,7 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
   }
 
   function confirmStart() {
-    if (!preflight || attempt || starting) return
+    if (!preflight || executionBlocked || attempt || starting) return
     if (Date.now() >= Date.parse(preflight.attributes.expires_at)) {
       setConfirmOpen(false)
       setPreflight(null)
@@ -281,13 +304,14 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
   return (
     <Card className="mt-6">
       <CardHeader>
-        <CardTitle>Start a scan</CardTitle>
+        <CardTitle>Execution</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
-        <p className="text-sm text-muted-foreground">
-          A scan may create billable workers and send network traffic. Request a fresh preflight to
-          review its frozen scope and settings.
-        </p>
+        {executionBlocked && (
+          <p role="status" className="rounded-md border bg-muted p-3 text-sm">
+            {executionBlocked}
+          </p>
+        )}
         {attempt ? (
           <div role="status" className="space-y-3 rounded-md border p-4 text-sm">
             <p className="font-medium">A start attempt needs a confirmed outcome.</p>
@@ -304,8 +328,11 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
             </Button>
           </div>
         ) : (
-          <Button disabled={loadingPreflight} onClick={() => void requestPreflight()}>
-            {loadingPreflight ? 'Preparing preflight…' : 'Request fresh preflight'}
+          <Button
+            disabled={!!executionBlocked || loadingPreflight}
+            onClick={() => void requestPreflight()}
+          >
+            {loadingPreflight ? 'Preparing preflight…' : 'Execute'}
           </Button>
         )}
         {message && (
@@ -316,7 +343,7 @@ export function ScanStart({ plan }: { plan: ScanPlan }) {
             {message}
           </p>
         )}
-        {preflight && !attempt && (
+        {preflight && !attempt && !executionBlocked && (
           <div className="space-y-5">
             <PreflightReview preflight={preflight} />
             <Button onClick={() => setConfirmOpen(true)}>Review and start scan</Button>

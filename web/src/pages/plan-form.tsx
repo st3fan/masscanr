@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ApiError,
   api,
+  planPortSetIDs,
   type Provider,
   type ScanPlan,
   type ScanPlanSettings,
@@ -23,7 +24,7 @@ type Draft = {
   name: string
   targetName: string
   backend: string
-  ports: string
+  portSetIDs: string[]
   provider: Provider
   region: string
   instanceType: string
@@ -37,7 +38,7 @@ const defaultDraft: Draft = {
   name: '',
   targetName: '',
   backend: 'masscan',
-  ports: '22,80,443',
+  portSetIDs: [],
   provider: 'vultr',
   region: '',
   instanceType: '',
@@ -47,10 +48,9 @@ const defaultDraft: Draft = {
   cleanupTimeout: '5m',
 }
 
-function settingsFromDraft(draft: Draft): ScanPlanSettings {
+function settingsFromDraft(draft: Draft): Omit<ScanPlanSettings, 'ports'> {
   return {
     backend: draft.backend,
-    ports: draft.ports.trim(),
     provider: draft.provider,
     region: draft.region,
     instance_type: draft.instanceType,
@@ -112,13 +112,14 @@ function PlanForm({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const saved = plan?.attributes.settings
+  const savedPortSetIDs = plan ? planPortSetIDs(plan) : []
   const [draft, setDraft] = useState<Draft>(() =>
     plan && saved
       ? {
           name: plan.attributes.name,
           targetName: target?.attributes.name ?? '',
           backend: saved.backend,
-          ports: saved.ports,
+          portSetIDs: savedPortSetIDs,
           provider: saved.provider as Provider,
           region: saved.region,
           instanceType: saved.instance_type,
@@ -132,6 +133,14 @@ function PlanForm({
   const [attempted, setAttempted] = useState(false)
   const [conflict, setConflict] = useState(false)
   const targets = useQuery(queries.targets(1000))
+  const portSets = useQuery(queries.portSetChoices())
+  const portSetOptions = portSets.data
+    ?.filter((item) => !item.attributes.archived_at || draft.portSetIDs.includes(item.id))
+    .sort((a, b) => a.attributes.name.localeCompare(b.attributes.name))
+  const selectionChanged =
+    !plan ||
+    draft.portSetIDs.length !== savedPortSetIDs.length ||
+    draft.portSetIDs.some((id) => !savedPortSetIDs.includes(id))
   const vultrRegions = useQuery({
     queryKey: ['catalog', 'regions', 'vultr'],
     queryFn: ({ signal }) => api.regions('vultr', signal),
@@ -164,10 +173,26 @@ function PlanForm({
     setDraft((current) => ({ ...current, [key]: value }))
   }
 
+  function togglePortSet(id: string, checked: boolean) {
+    setDraft((current) => ({
+      ...current,
+      portSetIDs: checked
+        ? [...current.portSetIDs, id]
+        : current.portSetIDs.filter((selected) => selected !== id),
+    }))
+  }
+
   const validation = (() => {
     if (!draft.name.trim()) return 'Enter a ScanPlan name.'
     if (!draft.targetName.trim()) return 'Choose an active Target by name.'
-    if (!draft.ports.trim()) return 'Enter at least one TCP port.'
+    if (draft.portSetIDs.length === 0) return 'Choose at least one active Port Set.'
+    if (
+      selectionChanged &&
+      draft.portSetIDs.some(
+        (id) => !portSets.data?.some((set) => set.id === id && !set.attributes.archived_at),
+      )
+    )
+      return 'Choose active Port Sets and remove any archived selections.'
     if (!validPositiveInteger(draft.workers)) return 'Workers must be a positive whole number.'
     if (!validPositiveInteger(draft.rate)) return 'Rate must be a positive whole number.'
     if (!draft.timeout.trim() || !draft.cleanupTimeout.trim())
@@ -187,12 +212,19 @@ function PlanForm({
         if (selected.data.attributes.archived_at)
           throw new ApiError(409, 'The selected Target is archived. Choose an active Target.')
       }
-      if (!plan) return api.createPlan({ name, target_name: targetName, settings })
+      if (!plan)
+        return api.createPlan({
+          name,
+          target_name: targetName,
+          port_set_ids: draft.portSetIDs,
+          settings,
+        })
       const changes: UpdateScanPlanAttributes = { revision: plan.attributes.revision }
       if (name !== plan.attributes.name) changes.name = name
       if (targetName !== target?.attributes.name) changes.target_name = targetName
+      if (selectionChanged) changes.port_set_ids = draft.portSetIDs
       const changedSettings: NonNullable<UpdateScanPlanAttributes['settings']> = {}
-      for (const key of Object.keys(settings) as (keyof ScanPlanSettings)[]) {
+      for (const key of Object.keys(settings) as (keyof typeof settings)[]) {
         if (settings[key] !== saved?.[key]) {
           // The generated update contract accepts partial settings.
           Object.assign(changedSettings, { [key]: settings[key] })
@@ -240,7 +272,7 @@ function PlanForm({
             />
             <div className="space-y-2">
               <label htmlFor="plan-target" className="text-sm font-medium">
-                Active Target name
+                {target?.attributes.archived_at ? 'Target name' : 'Active Target name'}
               </label>
               <Input
                 id="plan-target"
@@ -253,42 +285,85 @@ function PlanForm({
                 {targets.data?.data
                   .filter((item) => !item.attributes.archived_at)
                   .map((item) => (
-                    <option key={item.id} value={item.attributes.name} />
+                    <option
+                      key={item.id}
+                      value={item.attributes.name}
+                      label={item.attributes.sample ? 'Sample Target' : undefined}
+                    />
                   ))}
               </datalist>
               <p className="text-xs text-muted-foreground">
-                Choose a saved active Target or type its exact name. Scope is managed on the Target.
+                {target?.attributes.archived_at && draft.targetName === target.attributes.name
+                  ? 'The saved Target is archived. Choose an active Target to enable execution.'
+                  : 'Choose a saved active Target or type its exact name. Scope is managed on the Target.'}
               </p>
+              {target?.attributes.sample && draft.targetName === target.attributes.name && (
+                <p className="text-xs text-muted-foreground">
+                  Choose an authorized live Target when you want to execute this plan.
+                </p>
+              )}
               {targets.error && (
                 <p className="text-xs text-muted-foreground">
                   Target suggestions are unavailable. You can still enter an exact Target name.
                 </p>
               )}
             </div>
-            <div className="space-y-2">
-              <label htmlFor="plan-backend" className="text-sm font-medium">
-                Scanner backend
-              </label>
-              <select
-                id="plan-backend"
-                className={selectClass}
-                value={draft.backend}
-                onChange={(event) => change('backend', event.target.value)}
+            <fieldset className="min-w-0 space-y-2" aria-describedby="plan-port-sets-help">
+              <legend className="text-sm font-medium">Port Sets</legend>
+              <p id="plan-port-sets-help" className="text-xs text-muted-foreground">
+                Choose one or more sets. The plan includes every port in the selected sets.
+              </p>
+              {portSets.isPending && <p className="text-sm">Loading port sets…</p>}
+              {!!portSetOptions?.length && (
+                <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-2">
+                  {portSetOptions.map(({ id, attributes }) => {
+                    const checked = draft.portSetIDs.includes(id)
+                    return (
+                      <div key={id} className="rounded-sm px-2 py-1 hover:bg-muted">
+                        <label className="flex cursor-pointer items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            className="size-4 shrink-0 accent-primary"
+                            checked={checked}
+                            aria-describedby={`plan-ports-${id}`}
+                            onChange={(event) => togglePortSet(id, event.target.checked)}
+                          />
+                          <span className="wrap-anywhere">
+                            {attributes.name}
+                            {attributes.archived_at ? ' (archived)' : ''}
+                          </span>
+                        </label>
+                        <code
+                          id={`plan-ports-${id}`}
+                          className="ml-6 break-all text-xs text-muted-foreground"
+                        >
+                          {attributes.ports}
+                        </code>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+              {portSets.error && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void portSets.refetch()}
+                >
+                  Retry loading port sets
+                </Button>
+              )}
+              <Link
+                to="/port-sets/new"
+                className="inline-block text-xs text-primary hover:underline"
               >
-                <option value="masscan">masscan</option>
-                <option value="zmap">ZMap</option>
-              </select>
-            </div>
-            <Field
-              id="plan-ports"
-              label="TCP ports"
-              value={draft.ports}
-              onChange={(v) => change('ports', v)}
-              hint="Comma-separated ports or ranges, such as 22,80,443 or 1-1024."
-            />
+                Create port set
+              </Link>
+            </fieldset>
             <div className="space-y-2">
               <label htmlFor="plan-provider" className="text-sm font-medium">
-                Worker provider
+                VPS provider
               </label>
               <select
                 id="plan-provider"
@@ -318,6 +393,20 @@ function PlanForm({
                   Providers with unavailable catalogs cannot be newly selected.
                 </p>
               )}
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="plan-backend" className="text-sm font-medium">
+                Scanner backend
+              </label>
+              <select
+                id="plan-backend"
+                className={selectClass}
+                value={draft.backend}
+                onChange={(event) => change('backend', event.target.value)}
+              >
+                <option value="masscan">masscan</option>
+                <option value="zmap">ZMap</option>
+              </select>
             </div>
             <div className="space-y-2">
               <label htmlFor="plan-region" className="text-sm font-medium">
@@ -417,7 +506,7 @@ function PlanForm({
               className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
             >
               {conflict
-                ? 'This ScanPlan changed since you opened it, or the selected Target is archived. Your draft is preserved. Reload before editing again.'
+                ? 'This ScanPlan changed or a selected resource was archived. Your draft is preserved. Reload to review the latest configuration.'
                 : mutation.error.message}
               {conflict && onReload && (
                 <Button

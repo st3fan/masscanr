@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
-import { api } from './client'
+import { api, nextCursor, type PortSet } from './client'
 
 export const queries = {
   targets: (limit = 100, after?: string) =>
@@ -12,10 +12,37 @@ export const queries = {
       queryKey: ['plans', limit, after],
       queryFn: ({ signal }) => api.plans({ limit, after }, signal),
     }),
-  runs: (limit = 100, after?: string) =>
+  portSets: (limit = 100, after?: string) =>
     queryOptions({
-      queryKey: ['runs', limit, after],
-      queryFn: ({ signal }) => api.runs({ limit, after }, signal),
+      queryKey: ['port-sets', limit, after],
+      queryFn: ({ signal }) => api.portSets({ limit, after }, signal),
+    }),
+  portSet: (id: string) =>
+    queryOptions({
+      queryKey: ['port-set', id],
+      queryFn: ({ signal }) => api.portSet(id, signal),
+    }),
+  portSetChoices: () =>
+    queryOptions({
+      queryKey: ['port-sets', 'choices'],
+      queryFn: async ({ signal }) => {
+        const sets: PortSet[] = []
+        let after: string | undefined
+        do {
+          const page = await api.portSets({ limit: 1000, after }, signal)
+          sets.push(...page.data)
+          const next = nextCursor(page.links?.next)
+          if (next && next === after) throw new Error('The Port Set list returned an invalid page.')
+          after = next
+        } while (after)
+        return sets
+      },
+    }),
+  runs: (limit = 100, after?: string, scanPlanID?: string) =>
+    queryOptions({
+      queryKey: ['runs', limit, after, scanPlanID],
+      queryFn: ({ signal }) =>
+        api.runs({ limit, after, 'filter[scan_plan_id]': scanPlanID }, signal),
       refetchInterval: (query) =>
         query.state.data?.data.some((run) => run.attributes.active) ? 5000 : false,
     }),

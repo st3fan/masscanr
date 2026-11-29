@@ -10,9 +10,9 @@ request examples, recovery semantics, and local test commands.
 The [project objective](OBJECTIVE.md) and [technology policy](TECHNOLOGY.md)
 explain the operating boundaries.
 
-The private dashboard is served at `/` by the Compose image. It manages Targets
-and shows scan plans, run history, and positive open-port results. The browser
-does not start or stop scans, and missing results do not establish closed ports.
+The private dashboard is served at `/` by the Compose image. It manages Targets,
+Port Sets, and reusable ScanPlans. Use **Execute** on a plan to review scope and
+confirm a new run. Each plan shows its run history with links to results.
 The server has no built-in authentication; keep the dashboard on loopback or a
 private listener. See [frontend development](docs/frontend.md) for local build,
 API type generation, test commands, and component conventions.

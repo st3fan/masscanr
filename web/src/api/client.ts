@@ -4,6 +4,13 @@ export type ListTargets =
   operations['listTargets']['responses'][200]['content']['application/vnd.api+json']
 export type ListScanPlans =
   operations['listScanPlans']['responses'][200]['content']['application/vnd.api+json']
+export type ListPortSets =
+  operations['listPortSets']['responses'][200]['content']['application/vnd.api+json']
+export type PortSet = ListPortSets['data'][number]
+export type CreatePortSetAttributes =
+  operations['createPortSet']['requestBody']['content']['application/vnd.api+json']['data']['attributes']
+export type UpdatePortSetAttributes =
+  operations['updatePortSet']['requestBody']['content']['application/vnd.api+json']['data']['attributes']
 export type ListRegions =
   operations['listRegions']['responses'][200]['content']['application/vnd.api+json']
 export type ListInstanceTypes =
@@ -44,6 +51,10 @@ export type IncludedResource = {
   id: string
   attributes: Record<string, unknown>
   relationships?: Record<string, unknown>
+}
+
+export function planPortSetIDs({ attributes }: ScanPlan): string[] {
+  return attributes.port_set_ids ?? (attributes.port_set_id ? [attributes.port_set_id] : [])
 }
 
 export function relatedResources(
@@ -252,6 +263,31 @@ export const api = {
     ),
   archiveTarget: (id: string, revision: number) =>
     api.updateTarget(id, { revision, archived: true }),
+  portSets: (query?: Record<string, string | number | undefined>, signal?: AbortSignal) =>
+    request<ListPortSets>(url('/v1/port-sets', query), 'port-sets', true, signal),
+  portSet: (id: string, signal?: AbortSignal) =>
+    request<{ data: PortSet }>(
+      `/v1/port-sets/${encodeURIComponent(id)}`,
+      'port-sets',
+      false,
+      signal,
+    ),
+  createPortSet: (attributes: CreatePortSetAttributes) =>
+    request<{ data: PortSet }>('/v1/port-sets', 'port-sets', false, undefined, {
+      method: 'POST',
+      body: { data: { type: 'port-sets', attributes } },
+    }),
+  updatePortSet: (id: string, attributes: UpdatePortSetAttributes) =>
+    request<{ data: PortSet }>(
+      `/v1/port-sets/${encodeURIComponent(id)}`,
+      'port-sets',
+      false,
+      undefined,
+      {
+        method: 'PATCH',
+        body: { data: { type: 'port-sets', id, attributes } },
+      },
+    ),
   plans: (query?: Record<string, string | number | undefined>, signal?: AbortSignal) =>
     request<ListScanPlans>(url('/v1/scan-plans', query), 'scan-plans', true, signal),
   plan: (id: string, signal?: AbortSignal) =>
