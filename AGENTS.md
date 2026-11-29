@@ -37,8 +37,8 @@ contains unrelated projects.
   approved Intent, same-origin private access, and server-side request safeguards.
 - Ask before running the actual app locally. Existing user authorization in the
   current session remains valid for the approved run and necessary retries.
-- Tests may target the authorized IPv4 prefix `64.98.138.0/22` (masked:
-  `64.98.136.0/22`). Use fixtures/offline checks for other test targets.
+- Tests may target the following authorized IPv4 prefixes: `64.98.136.0/22`
+  , "204.136.98.0/23", "204.136.96.0/23", "204.136.79.0/24", "204.136.78.0/24", "204.136.77.0/24", "204.136.76.0/24", "204.136.75.0/24", "204.136.74.0/24", "204.136.72.0/23", "184.150.208.0/21".  Use fixtures/offline checks for other test targets.
 - Do not leave test VMs running. Cleanup may delete only instances with the
   `masscanr` label and the current run's unique ownership tag. Never modify
   unrelated infrastructure, including the existing VM at `144.202.29.87`.
