@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Link, useParams } from 'react-router-dom'
 import { Download, ExternalLink } from 'lucide-react'
@@ -21,6 +21,16 @@ import { TargetLink } from '@/components/target-link'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
 
 const columns: ColumnDef<ScanRun>[] = [
@@ -151,6 +161,60 @@ export function RunsPage() {
     </>
   )
 }
+function StopScan({ id }: { id: string }) {
+  const client = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const stop = useMutation({
+    mutationFn: api.stopRun,
+    onSuccess: async (response, runID) => {
+      const queryKey = ['run', runID]
+      // A poll started before the stop request can return the old run state.
+      await client.cancelQueries({ queryKey, exact: true })
+      client.setQueryData<{ data: ScanRun }>(queryKey, (current) =>
+        current?.data.attributes.settled ? current : response,
+      )
+      setOpen(false)
+      void client.invalidateQueries({ queryKey, exact: true })
+      void client.invalidateQueries({ queryKey: ['runs'] })
+    },
+  })
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (stop.isPending) return
+        setOpen(nextOpen)
+        if (!nextOpen) stop.reset()
+      }}
+    >
+      <DialogTrigger render={<Button variant="destructive" />}>Stop scan</DialogTrigger>
+      <DialogContent showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>Stop this scan?</DialogTitle>
+          <DialogDescription>
+            The service will stop scan work and clean up its workers. Findings recorded so far will
+            remain available.
+          </DialogDescription>
+        </DialogHeader>
+        {stop.error && (
+          <p role="alert" className="text-destructive">
+            {stop.error.message}
+          </p>
+        )}
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" disabled={stop.isPending} />}>
+            Keep running
+          </DialogClose>
+          <Button variant="destructive" disabled={stop.isPending} onClick={() => stop.mutate(id)}>
+            {stop.isPending ? 'Requesting stop…' : 'Stop scan'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function RunDetailPage() {
   const { id = '' } = useParams()
   const [downloading, setDownloading] = useState<ExportFormat | null>(null)
@@ -183,6 +247,9 @@ export function RunDetailPage() {
   const totalShards = a.summary.ShardCount || a.preflight.shard_count
   const completedShards = a.summary.CompletedShards
   const shardPercent = totalShards > 0 ? (100 * completedShards) / totalShards : 0
+  const finishing = a.phase === 'cleanup' || a.phase === 'exporting' || !!a.summary.ScanOutcome
+  const stopping = a.active && a.stop_requested && !finishing
+  const canStop = a.active && !a.sample && !a.stop_requested && !finishing
   const canExport = !a.sample && !a.active && a.settled && a.summary.ScanOutcome === 'complete'
   async function download(format: ExportFormat) {
     setDownloading(format)
@@ -201,8 +268,18 @@ export function RunDetailPage() {
         eyebrow={a.sample ? 'Sample scan run' : 'Scan run'}
         title={run.id}
         description={`Created ${formatTime(a.created_at)} · ${a.active ? 'Active' : 'Settled'}`}
-        action={<StatusBadge phase={a.phase} active={a.active} />}
+        action={
+          <div className="flex items-center gap-3">
+            <StatusBadge phase={stopping ? 'stopping' : a.phase} active={a.active} />
+            {canStop && <StopScan key={run.id} id={run.id} />}
+          </div>
+        }
       />
+      {stopping && (
+        <p role="status" className="mb-4 text-sm text-muted-foreground">
+          Stop requested. The service will clean up any workers.
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-4">
         <MetricCard
           label="Open observations"

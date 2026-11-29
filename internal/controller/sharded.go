@@ -76,12 +76,6 @@ func (c *Controller) RunSharded(ctx context.Context, cfg scan.Config, out io.Wri
 		if err != nil {
 			return summary, err
 		}
-		var actual int
-		actual, c.Epoch, err = c.ShardStore.InitShardRun(ctx, c.RunID, manifest, cfg.Workers)
-		if err != nil || actual != effective {
-			_ = journal.Close()
-			return summary, errors.Join(err, fmt.Errorf("unable to initialize shard slots"))
-		}
 	} else {
 		h := resume.Header
 		frozenProvider, journalProvider := cfg.Provider, h.Config.Provider
@@ -109,6 +103,18 @@ func (c *Controller) RunSharded(ctx context.Context, cfg scan.Config, out io.Wri
 			err = sanitizedError{cause: err, message: redact.clean(err.Error())}
 		}
 	}()
+	if resume.Header == nil {
+		var actual int
+		actual, c.Epoch, err = c.ShardStore.InitShardRun(ctx, c.RunID, manifest, cfg.Workers)
+		if onlyCancelled(err) {
+			summary.ScanOutcome = "cancelled"
+			summary.ShardCount = manifest.Count
+			return summary, errors.Join(err, journal.FinishSharded(summary.ScanOutcome, false, ""))
+		}
+		if err != nil || actual != effective {
+			return summary, errors.Join(err, fmt.Errorf("unable to initialize shard slots"))
+		}
+	}
 	result := newResults(journal, cfg, c.ResultSink)
 	result.count = resume.Found
 	result.counts = make(map[int]uint64, len(resume.Counts))
@@ -246,7 +252,10 @@ func (c *Controller) RunSharded(ctx context.Context, cfg scan.Config, out io.Wri
 	wg.Wait()
 	err = errors.Join(failure, result.flush(context.Background()))
 	if err == nil && scanCtx.Err() != nil {
-		err = scanCtx.Err()
+		_, completed, _ := journal.Stats()
+		if completed < manifest.Count {
+			err = scanCtx.Err()
+		}
 	}
 	return summary, err
 }
@@ -273,6 +282,10 @@ func (c *Controller) runSlot(ctx context.Context, cfg scan.Config, manifest scan
 		}
 		if worker.ID == "" {
 			notify(Event{Slot: slot, State: "provisioning", AssignedShards: assigned, CompletedForSlot: completed})
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			// Keep a submitted create bounded so its worker ID can be reconciled.
 			createCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), c.Timeouts.Create)
 			w, err := c.Provider.Create(createCtx, cloud.Spec{RunID: c.RunID, Shard: slot, Region: cfg.Region, InstanceType: cfg.InstanceType})
 			stop()
@@ -307,6 +320,9 @@ func (c *Controller) runSlot(ctx context.Context, cfg scan.Config, manifest scan
 			}
 			redact.remember(worker.Password)
 			if err = c.recordShardedWorker(journal, slot, worker, "preparing", "pending", "", notify); err != nil {
+				return err
+			}
+			if err = ctx.Err(); err != nil {
 				return err
 			}
 			prepCtx, prepStop := context.WithTimeout(ctx, c.Timeouts.Prepare)
@@ -357,6 +373,9 @@ func (c *Controller) runSlot(ctx context.Context, cfg scan.Config, manifest scan
 		intent.Targets = unit.Targets
 		plan, err := c.Backend.Build(intent, scan.Shard{Index: 1, Total: 1}, seed)
 		if err == nil {
+			err = ctx.Err()
+		}
+		if err == nil {
 			var lastProgress time.Time
 			var lastFinding time.Time
 			err = c.Runner.Scan(ctx, worker, plan, func(f scan.Finding) error {
@@ -395,8 +414,9 @@ func (c *Controller) runSlot(ctx context.Context, cfg scan.Config, manifest scan
 		if flushErr := result.flush(context.Background()); flushErr != nil {
 			err = errors.Join(err, flushErr)
 		}
-		if ctx.Err() != nil {
-			err = errors.Join(err, ctx.Err())
+		// A scanner that has already reported success still completed its shard.
+		if cancellation := ctx.Err(); err != nil && cancellation != nil && !errors.Is(err, cancellation) {
+			err = errors.Join(err, cancellation)
 		}
 		attempt.Phase = "completed"
 		if err != nil {
@@ -419,10 +439,10 @@ func (c *Controller) runSlot(ctx context.Context, cfg scan.Config, manifest scan
 			notify(Event{Slot: slot, Shard: int(unit.Index), Attempt: lease.Attempt, ID: worker.ID, IP: worker.IP, State: "completed", AssignedShards: assigned, CompletedForSlot: completed, CompletedShards: totalDone, ShardCount: manifest.Count})
 			continue
 		}
-		notify(Event{Slot: slot, Shard: int(unit.Index), Attempt: lease.Attempt, ID: worker.ID, IP: worker.IP, State: "retrying", Detail: err.Error(), AssignedShards: assigned, CompletedForSlot: completed})
 		if ctx.Err() != nil || lease.Attempt >= 3 {
 			return err
 		}
+		notify(Event{Slot: slot, Shard: int(unit.Index), Attempt: lease.Attempt, ID: worker.ID, IP: worker.IP, State: "retrying", Detail: err.Error(), AssignedShards: assigned, CompletedForSlot: completed})
 		if retireErr := c.retireShardedWorker(context.Background(), journal, slot, worker, notify); retireErr != nil {
 			return errors.Join(err, retireErr)
 		}

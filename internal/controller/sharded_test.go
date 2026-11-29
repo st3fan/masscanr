@@ -175,3 +175,46 @@ func TestShardedRecoveryRejectsProviderChange(t *testing.T) {
 		t.Fatalf("accepted provider change on recovery: %v", err)
 	}
 }
+
+func TestShardedStopAtWorkBoundaries(t *testing.T) {
+	for _, stage := range []string{"provisioning", "scanning", "scan completed"} {
+		t.Run(stage, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			provider := newProvider()
+			var scans int
+			c := testController(provider, fakeRunner{scan: func(context.Context, cloud.Worker, []string, io.Writer, func(scan.Progress)) error {
+				scans++
+				if stage == "scan completed" {
+					cancel()
+				}
+				return nil
+			}})
+			c.RunID, c.ShardStore = "stop-boundary", &shardMemory{}
+			cfg := testConfig()
+			cfg.Workers = 1
+
+			var journal bytes.Buffer
+			summary, err := c.RunSharded(ctx, cfg, &journal, func(event Event) {
+				if event.State == stage {
+					cancel()
+				}
+			}, scanfile.State{})
+			if stage == "scan completed" {
+				if err != nil || summary.ScanOutcome != "complete" || summary.CompletedShards != 1 || scans != 1 {
+					t.Fatalf("completed shard lost after stop: summary=%+v scans=%d err=%v", summary, scans, err)
+				}
+				return
+			}
+			wantWorkers := 0
+			if stage == "scanning" {
+				wantWorkers = 1
+			}
+			if !errors.Is(err, context.Canceled) || summary.ScanOutcome != "cancelled" ||
+				scans != 0 || provider.created != wantWorkers || provider.deleted != wantWorkers {
+				t.Fatalf("stop admitted new work: summary=%+v creates=%d deletes=%d scans=%d err=%v",
+					summary, provider.created, provider.deleted, scans, err)
+			}
+		})
+	}
+}

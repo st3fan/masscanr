@@ -223,7 +223,12 @@ scanner reports it. Physical replacements retain the slot's queue; the
 duplicate journal observations, while results remain deduplicated. Missing
 telemetry is unknown.
 `GET /v1/runs?active=true` includes `meta.snapshot_version:3` and an empty
-`data` array while idle. Stop targets one run ID; a settled run is a no-op.
+`data` array while idle. Stop targets one run ID. Repeated requests are safe
+and a settled run returns its existing status. The service records the stop
+request before replying and interrupts further scan work. A provider create
+already in flight may still return a VM that needs cleanup. Poll the run until
+cleanup settles, and use the separate scan and cleanup outcomes to interpret
+the result.
 
 ## Results, evidence, and coverage
 

@@ -17,8 +17,9 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
-function respond(body: unknown) {
+function respond(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
+    status,
     headers: { 'Content-Type': 'application/vnd.api+json' },
   })
 }
@@ -216,6 +217,99 @@ function renderRunDetail() {
     </QueryClientProvider>,
   )
 }
+
+function activeRun(phase: string, stopRequested = false) {
+  return {
+    ...run,
+    attributes: {
+      ...run.attributes,
+      active: true,
+      settled: false,
+      phase,
+      stop_requested: stopRequested,
+      summary: {
+        ...run.attributes.summary,
+        CompletedShards: 0,
+        ScanOutcome: '',
+        CleanupOutcome: '',
+      },
+    },
+  }
+}
+
+it.each(['accepted', 'provisioning', 'booting', 'preparing', 'scanning', 'resuming'])(
+  'offers Stop scan during %s',
+  async (phase) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((path: string) =>
+        Promise.resolve(respond({ data: path.includes('/workers') ? [] : activeRun(phase) })),
+      ),
+    )
+    renderRunDetail()
+    expect(await screen.findByRole('button', { name: 'Stop scan' })).toHaveProperty(
+      'disabled',
+      false,
+    )
+  },
+)
+
+it('confirms stop for the selected run, reports an error, and retries', async () => {
+  let current = activeRun('provisioning')
+  let stopRequests = 0
+  const fetch = vi.fn((path: string) => {
+    if (path.endsWith('/stop')) {
+      stopRequests++
+      if (stopRequests === 1) {
+        return Promise.resolve(respond({ errors: [{ detail: 'Stop request unavailable' }] }, 503))
+      }
+      current = activeRun('provisioning', true)
+      return Promise.resolve(respond({ data: current }, 202))
+    }
+    return Promise.resolve(respond({ data: path.includes('/workers') ? [] : current }))
+  })
+  vi.stubGlobal('fetch', fetch)
+  const firstView = renderRunDetail()
+  await userEvent.click(await screen.findByRole('button', { name: 'Stop scan' }))
+  let dialog = within(screen.getByRole('dialog', { name: 'Stop this scan?' }))
+  await userEvent.click(dialog.getByRole('button', { name: 'Keep running' }))
+  expect(stopRequests).toBe(0)
+  await userEvent.click(screen.getByRole('button', { name: 'Stop scan' }))
+  dialog = within(screen.getByRole('dialog', { name: 'Stop this scan?' }))
+  await userEvent.click(dialog.getByRole('button', { name: 'Stop scan' }))
+  expect(await dialog.findByRole('alert')).toHaveProperty('textContent', 'Stop request unavailable')
+  await userEvent.click(dialog.getByRole('button', { name: 'Stop scan' }))
+  expect(await screen.findByText(/Stop requested\./)).toHaveProperty('role', 'status')
+  expect(screen.queryByRole('button', { name: 'Stop scan' })).toBeNull()
+  expect(fetch).toHaveBeenCalledWith(
+    '/v1/runs/run-1/stop',
+    expect.objectContaining({ method: 'POST', credentials: 'same-origin' }),
+  )
+  expect(stopRequests).toBe(2)
+
+  firstView.unmount()
+  renderRunDetail()
+  expect(await screen.findByText(/Stop requested\./)).toHaveProperty('role', 'status')
+  expect(stopRequests).toBe(2)
+})
+
+it.each([
+  ['cleanup', activeRun('cleanup', true)],
+  ['settled', run],
+])('shows %s status without a stop action', async (stage, current) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((path: string) =>
+      Promise.resolve(respond({ data: path.includes('/workers') ? [] : current })),
+    ),
+  )
+  renderRunDetail()
+  expect(await screen.findByRole('heading', { name: 'run-1' })).toBeTruthy()
+  expect(
+    screen.getByText(stage === 'cleanup' ? 'cleanup' : 'completed', { exact: true }),
+  ).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Stop scan' })).toBeNull()
+})
 
 it('identifies a seeded run and disables artifact downloads', async () => {
   const sample = { ...run, attributes: { ...run.attributes, sample: true } }

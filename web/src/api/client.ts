@@ -344,6 +344,16 @@ export const api = {
     request<ListRuns>(url('/v1/runs', query), 'runs', true, signal),
   run: (id: string, signal?: AbortSignal) =>
     request<{ data: ScanRun }>(`/v1/runs/${encodeURIComponent(id)}`, 'runs', false, signal),
+  stopRun: (id: string) =>
+    request<{ data: ScanRun }>(
+      `/v1/runs/${encodeURIComponent(id)}/stop`,
+      'runs',
+      false,
+      undefined,
+      {
+        method: 'POST',
+      },
+    ),
   runWorkers: (
     id: string,
     query?: Record<string, string | number | undefined>,
