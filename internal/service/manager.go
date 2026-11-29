@@ -90,7 +90,7 @@ func (m *Manager) execute(ctx context.Context, id string) error {
 		return e
 	}
 	if stop {
-		return m.Store.mutateRun(ctx, id, func(r *Run) { r.Phase = "cancelled"; r.Summary.ScanOutcome = "cancelled" })
+		return m.cancelBeforeExecution(ctx, id)
 	}
 	r, e := m.Store.GetRun(ctx, id)
 	if e != nil {
@@ -100,16 +100,24 @@ func (m *Manager) execute(ctx context.Context, id string) error {
 	if attempted && !resuming {
 		return m.Store.mutateRun(ctx, id, func(r *Run) { r.Phase = "interrupted"; r.Summary.ScanOutcome = "interrupted" })
 	}
-	path := filepath.Join(m.Dir, id+".scan")
-	if e = m.Store.mutateRun(ctx, id, func(r *Run) { r.Artifact = path; r.Phase = "provisioning" }); e != nil {
-		return e
-	}
 	c, cancel := context.WithCancel(ctx)
 	defer cancel()
 	m.mu.Lock()
 	m.cancel[id] = cancel
 	m.mu.Unlock()
 	defer func() { m.mu.Lock(); delete(m.cancel, id); m.mu.Unlock() }()
+	// Cover a stop recorded after the workflow claimed the run and before
+	// the in-process cancellation callback was registered.
+	if e = m.Store.Pool.QueryRow(ctx, `SELECT stop FROM masscanr.runs WHERE id=$1`, id).Scan(&stop); e != nil {
+		return e
+	}
+	if stop {
+		return m.cancelBeforeExecution(ctx, id)
+	}
+	path := filepath.Join(m.Dir, id+".scan")
+	if e = m.Store.mutateRun(ctx, id, func(r *Run) { r.Artifact = path; r.Phase = "provisioning" }); e != nil {
+		return e
+	}
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
@@ -204,6 +212,13 @@ func (m *Manager) execute(ctx context.Context, id string) error {
 	}
 	return m.Store.mutateRun(context.Background(), id, func(r *Run) { r.Phase = phase; r.Summary = summary; r.Error = message })
 }
+func (m *Manager) cancelBeforeExecution(ctx context.Context, id string) error {
+	return m.Store.mutateRun(ctx, id, func(r *Run) {
+		r.Phase = "cancelled"
+		r.Summary.ScanOutcome = "cancelled"
+	})
+}
+
 func (m *Manager) finish(ctx context.Context, id string) error {
 	r, e := m.Store.GetRun(ctx, id)
 	if e != nil {

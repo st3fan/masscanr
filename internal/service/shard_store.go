@@ -77,8 +77,12 @@ func (s *Store) InitShardRun(ctx context.Context, runID string, manifest scan.Ma
 	var epoch int64
 	err := s.tx(ctx, func(tx pgx.Tx) error {
 		var oldCount, oldEpoch int64
-		if e := tx.QueryRow(ctx, `SELECT shard_count,execution_epoch FROM masscanr.runs WHERE id=$1 AND active AND NOT stop FOR UPDATE`, runID).Scan(&oldCount, &oldEpoch); e != nil {
+		var stopped bool
+		if e := tx.QueryRow(ctx, `SELECT shard_count,execution_epoch,stop FROM masscanr.runs WHERE id=$1 AND active FOR UPDATE`, runID).Scan(&oldCount, &oldEpoch, &stopped); e != nil {
 			return e
+		}
+		if stopped {
+			return context.Canceled
 		}
 		if oldEpoch != 0 || oldCount != 0 && oldCount != int64(manifest.Count) {
 			return ErrConflict
@@ -267,7 +271,7 @@ func (s *Store) BeginShardAttempt(ctx context.Context, runID string, epoch int64
 			return e
 		}
 		if stopped {
-			return ErrConflict
+			return context.Canceled
 		}
 		var next int64
 		var current string

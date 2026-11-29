@@ -260,6 +260,11 @@ func TestCrashHelper(t *testing.T) {
 	select {}
 }
 func TestProcessCrashRecovery(t *testing.T) {
+	t.Run("restart during provisioning", func(t *testing.T) { testProcessCrashRecovery(t, false) })
+	t.Run("durable stop before recovery", func(t *testing.T) { testProcessCrashRecovery(t, true) })
+}
+
+func testProcessCrashRecovery(t *testing.T, stop bool) {
 	s := testStore(t)
 	r := reserveFixture(t, s, "masscan")
 	dir := t.TempDir()
@@ -292,6 +297,13 @@ func TestProcessCrashRecovery(t *testing.T) {
 	}
 	m := NewManager(s, dc, dir)
 	p := &providerFixture{workers: map[string]cloud.Worker{}}
+	if stop {
+		if err := m.requestStop(t.Context(), r.ID); err != nil {
+			t.Fatal(err)
+		}
+		// Model a VM that the provider created before the old process recorded it.
+		p.workers["late-vm"] = cloud.Worker{ID: "late-vm", Label: cloud.Label, Tags: []string{"masscanr-run-" + r.ID}}
+	}
 	m.Factory = func(r Run) *controller.Controller {
 		return &controller.Controller{Provider: p, Timeouts: r.Plan.Timeouts}
 	}
@@ -307,8 +319,14 @@ func TestProcessCrashRecovery(t *testing.T) {
 		t.Fatal(e)
 	}
 	got := waitRun(t, s, r.ID)
-	if got.Summary.ScanOutcome != "interrupted" || got.Summary.CleanupOutcome != "complete" || p.creates != 0 {
+	p.mu.Lock()
+	created, remaining := p.creates, len(p.workers)
+	p.mu.Unlock()
+	if got.Summary.ScanOutcome != "interrupted" || got.Summary.CleanupOutcome != "complete" || created != 0 || remaining != 0 {
 		t.Fatal(got)
+	}
+	if stop && !got.StopRequested {
+		t.Fatal("recovery lost the stop request")
 	}
 }
 
