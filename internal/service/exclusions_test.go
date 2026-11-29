@@ -76,7 +76,7 @@ func TestVersion7ExclusionUpgradePreservesPlans(t *testing.T) {
 	}
 	t.Cleanup(reopened.Pool.Close)
 	var version int
-	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 12 {
+	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 13 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if got, err := reopened.GetScanPlan(ctx, plan.ID); err != nil || got.TargetID != target.ID {

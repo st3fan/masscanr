@@ -16,8 +16,7 @@ const (
 	developmentHomeScope     = "192.168.0.0/16"
 )
 
-// Seed active plans and targets for dashboard testing. Sample targets are
-// explicitly marked so their example CIDRs cannot enter live execution.
+// Seed active plans and targets for dashboard testing.
 func seedDevelopmentData(ctx context.Context, tx pgx.Tx) error {
 	now := time.Now().UTC()
 	web := newPortSet("Web", developmentWebPorts, now)
@@ -47,7 +46,7 @@ func seedDevelopmentData(ctx context.Context, tx pgx.Tx) error {
 			return err
 		}
 		target := Target{ID: newID(), Name: fixture.target, Revision: 1, Entries: entries,
-			CreatedAt: now, UpdatedAt: now, Sample: true}
+			CreatedAt: now, UpdatedAt: now}
 		if err = insertTarget(ctx, tx, target); err != nil {
 			return err
 		}

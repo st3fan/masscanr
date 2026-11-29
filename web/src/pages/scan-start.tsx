@@ -207,11 +207,9 @@ export function ScanStart({ plan, target }: { plan: ScanPlan; target?: Target })
 
   const executionBlocked = target?.attributes.archived_at
     ? 'Choose an active Target in Edit scan plan before executing.'
-    : target?.attributes.sample
-      ? 'This plan uses a sample Target. Choose an authorized live Target to run it.'
-      : plan.attributes.archived_port_set_ids?.length
-        ? 'Replace the archived Port Sets in this plan before executing it.'
-        : ''
+    : plan.attributes.archived_port_set_ids?.length
+      ? 'Replace the archived Port Sets in this plan before executing it.'
+      : ''
 
   async function requestPreflight() {
     if (executionBlocked || attempt || loadingPreflight || starting) return

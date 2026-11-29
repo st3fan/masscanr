@@ -71,7 +71,7 @@ func TestFreshDomainSchemaConstraints(t *testing.T) {
 	store := testStore(t)
 	ctx := context.Background()
 	var version int
-	if err := store.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 12 {
+	if err := store.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 13 {
 		t.Fatalf("schema version %d: %v", version, err)
 	}
 	now := time.Now().UTC()
@@ -126,7 +126,7 @@ UPDATE masscanr.version SET version=4;`); err != nil {
 	}
 	t.Cleanup(reopened.Pool.Close)
 	var version int
-	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 12 {
+	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 13 {
 		t.Fatalf("migrated schema version %d: %v", version, err)
 	}
 	target, err := reopened.CreateTarget(ctx, "Scope", []string{"192.0.2.0/24"})
@@ -162,7 +162,7 @@ UPDATE masscanr.version SET version=6;`); err != nil {
 	}
 	t.Cleanup(reopened.Pool.Close)
 	var version int
-	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 12 {
+	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 13 {
 		t.Fatalf("migrated schema version %d: %v", version, err)
 	}
 	got, err := reopened.GetScanPlan(ctx, plan.ID)

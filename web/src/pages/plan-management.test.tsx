@@ -262,23 +262,10 @@ it('requires confirmation before archiving and then shows a read-only plan', asy
   await waitFor(() => expect(fetch).toHaveBeenCalled())
 })
 
-it.each([
-  {
-    kind: 'archived',
-    attributes: { archived_at: '2026-01-02T00:00:00Z' },
-    detail: /Choose an active Target in Edit scan plan/,
-    edit: /The saved Target is archived/,
-  },
-  {
-    kind: 'sample',
-    attributes: { sample: true },
-    detail: /This plan uses a sample Target/,
-    edit: /Choose an authorized live Target/,
-  },
-])('edits a plan with a $kind Target and blocks live execution', async (testCase) => {
+it('edits a plan with an archived Target and blocks live execution', async () => {
   const linkedTarget = {
     ...target,
-    attributes: { ...target.attributes, ...testCase.attributes },
+    attributes: { ...target.attributes, archived_at: '2026-01-02T00:00:00Z' },
   }
   const fetch = vi.fn().mockImplementation((path: string, options?: RequestInit) => {
     const optionsResponse = catalog(path)
@@ -291,22 +278,22 @@ it.each([
   })
   vi.stubGlobal('fetch', fetch)
   const detailPage = renderRoute('/scan-plans/p-1', <PlanDetailPage />)
-  expect(await screen.findByText(testCase.detail)).toBeTruthy()
+  expect(await screen.findByText(/Choose an active Target in Edit scan plan/)).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Execute' })).toHaveProperty('disabled', true)
   expect(screen.getByRole('link', { name: 'Edit scan plan' })).toBeTruthy()
 
   detailPage.unmount()
   renderRoute('/scan-plans/p-1/edit', <PlanEditPage />)
-  expect(await screen.findByText(testCase.edit)).toBeTruthy()
+  expect(await screen.findByText(/The saved Target is archived/)).toBeTruthy()
   const name = screen.getByRole('textbox', { name: 'Name' })
   await userEvent.clear(name)
-  await userEvent.type(name, 'Edited sample')
+  await userEvent.type(name, 'Edited plan')
   await userEvent.click(screen.getByRole('button', { name: 'Save scan plan' }))
   await screen.findByText('Scan plan saved')
   const patch = fetch.mock.calls.find(([, options]) => options?.method === 'PATCH')
   expect(JSON.parse(patch?.[1].body).data.attributes).toEqual({
     revision: 1,
-    name: 'Edited sample',
+    name: 'Edited plan',
   })
   expect(fetch.mock.calls.some(([path]) => /\/(preflight|start)$/.test(path))).toBe(false)
 })

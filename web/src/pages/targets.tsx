@@ -51,12 +51,9 @@ const columns: ColumnDef<Target>[] = [
   {
     header: 'Status',
     cell: ({ row }) => (
-      <div className="flex items-center gap-2">
-        <Badge variant={row.original.attributes.archived_at ? 'secondary' : 'default'}>
-          {row.original.attributes.archived_at ? 'Archived' : 'Active'}
-        </Badge>
-        {row.original.attributes.sample && <Badge variant="outline">Sample</Badge>}
-      </div>
+      <Badge variant={row.original.attributes.archived_at ? 'secondary' : 'default'}>
+        {row.original.attributes.archived_at ? 'Archived' : 'Active'}
+      </Badge>
     ),
   },
   { header: 'Updated', cell: ({ row }) => formatTime(row.original.attributes.updated_at) },
@@ -390,7 +387,7 @@ export function TargetDetailPage() {
       <PageHeader
         eyebrow="Target"
         title={target.attributes.name}
-        description={`Revision ${target.attributes.revision} · Updated ${formatTime(target.attributes.updated_at)} · ${archived ? 'Archived' : 'Active'}${target.attributes.sample ? ' · Sample' : ''}`}
+        description={`Revision ${target.attributes.revision} · Updated ${formatTime(target.attributes.updated_at)} · ${archived ? 'Archived' : 'Active'}`}
         action={
           !archived && (
             <div className="flex gap-2">
