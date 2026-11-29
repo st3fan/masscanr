@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -118,59 +116,14 @@ func TestDevelopmentSeed(t *testing.T) {
 		t.Fatalf("new plan with sample Target passed preflight: %d %s", response.Code, response.Body)
 	}
 
-	response = request(app, "GET", "/v1/runs", "")
-	var runs []Run
-	if err = decodeTestList(response.Body.Bytes(), &runs); response.Code != http.StatusOK || err != nil || len(runs) != 2 {
-		t.Fatalf("runs response: %d %s (%v)", response.Code, response.Body, err)
-	}
-	if runs[0].Phase != "failed" || runs[1].Phase != "completed" || runs[1].Summary.Found != 3 {
-		t.Fatalf("unexpected sample runs: %+v", runs)
-	}
-	for _, run := range runs {
-		if run.Active || !run.Settled || !run.Sample || targetByID[run.TargetID].Name != "Home" {
-			t.Fatalf("unexpected sample run state: %+v", run)
-		}
-		body := fmt.Sprintf(`{"data":{"type":"runs","attributes":{"preflight_id":"%s","confirm":true}}}`, run.Plan.ID)
-		req := httptest.NewRequest(http.MethodPost, "/v1/scan-plans/"+run.ScanPlanID+"/start", strings.NewReader(body))
-		req.Header.Set("Content-Type", jsonAPIMediaType)
-		req.Header.Set("Idempotency-Key", "fixture-must-stay-settled")
-		start, err := app.Test(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		start.Body.Close()
-		if start.StatusCode != http.StatusNotFound {
-			t.Fatalf("fixture start returned %d", start.StatusCode)
+	for _, path := range []string{"/v1/runs", "/v1/scan-results", vmHistoryPath} {
+		response := request(app, "GET", path, "")
+		var records []json.RawMessage
+		if err := decodeTestList(response.Body.Bytes(), &records); response.Code != http.StatusOK || err != nil || len(records) != 0 {
+			t.Fatalf("expected empty history at %s: %d %s (%v)", path, response.Code, response.Body, err)
 		}
 	}
-	active, err := store.ActiveRuns(ctx)
-	if err != nil || len(active) != 0 {
-		t.Fatalf("unexpected active runs: %v, %v", active, err)
-	}
-	var workerHistory []RunWorker
-	response = request(app, "GET", "/v1/runs/"+runs[1].ID+"/workers", "")
-	if err = decodeTestList(response.Body.Bytes(), &workerHistory); err != nil || response.Code != http.StatusOK ||
-		len(workerHistory) != 2 || workerHistory[0].IP != "192.0.2.41" || workerHistory[1].IP != "192.0.2.42" ||
-		workerHistory[0].Slot != workerHistory[1].Slot || workerHistory[0].Cleanup != "complete" {
-		t.Fatalf("sample replacement history: %d %s (%v)", response.Code, response.Body, err)
-	}
-	workerHistory = nil
-	response = request(app, "GET", "/v1/runs/"+runs[0].ID+"/workers", "")
-	if err = decodeTestList(response.Body.Bytes(), &workerHistory); err != nil || response.Code != http.StatusOK ||
-		len(workerHistory) != 1 || workerHistory[0].IP != "" {
-		t.Fatalf("sample missing IP: %d %s (%v)", response.Code, response.Body, err)
-	}
-	var results []ScanResult
-	response = request(app, "GET", "/v1/scan-results", "")
-	if err = decodeTestList(response.Body.Bytes(), &results); err != nil || response.Code != http.StatusOK || len(results) != 3 {
-		t.Fatalf("sample results: %d %s (%v)", response.Code, response.Body, err)
-	}
-	for _, result := range results {
-		if !result.Sample || result.RunID != runs[1].ID || result.TargetID != runs[1].TargetID {
-			t.Fatalf("sample finding provenance: %+v", result)
-		}
-	}
-	checkDevelopmentSeedState(t, url, true, 3, 4, 2)
+	checkDevelopmentSeedState(t, url, true, 3, 4, 0)
 }
 
 func TestDevelopmentSeedLeavesInitializedDatabaseAlone(t *testing.T) {
