@@ -10,12 +10,22 @@ import (
 
 const SnapshotVersion = 3
 
+type PortSetSnapshot struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Revision int64  `json:"revision"`
+}
+
 type Preflight struct {
 	ID                   string              `json:"id"`
 	TargetID             string              `json:"target_id,omitempty"`
 	TargetRevision       int64               `json:"target_revision,omitempty"`
 	ScanPlanID           string              `json:"scan_plan_id,omitempty"`
 	ScanPlanRevision     int64               `json:"scan_plan_revision,omitempty"`
+	PortSetID            string              `json:"port_set_id,omitempty"`
+	PortSetRevision      int64               `json:"port_set_revision,omitempty"`
+	PortSetName          string              `json:"port_set_name,omitempty"`
+	PortSets             []PortSetSnapshot   `json:"port_sets,omitempty"`
 	RequestedScope       []netip.Prefix      `json:"requested_scope,omitempty"`
 	ExcludedScope        []netip.Prefix      `json:"excluded_scope,omitempty"`
 	ExpiresAt            time.Time           `json:"expires_at"`

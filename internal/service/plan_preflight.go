@@ -29,6 +29,12 @@ func (a *API) preflightScanPlan(c fiber.Ctx) error {
 	if target.ArchivedAt != nil {
 		return problem(c, ErrConflict)
 	}
+	if target.Sample {
+		return problem(c, fmt.Errorf("%w: choose an authorized live Target to execute this plan", ErrConflict))
+	}
+	if len(plan.ArchivedPortSetIDs) > 0 {
+		return problem(c, fmt.Errorf("%w: replace the archived Port Sets before executing this plan", ErrConflict))
+	}
 	exclusions, err := a.Store.FreezeExclusions(c.Context(), plan.ExclusionIDs)
 	if err != nil {
 		return problem(c, err)
@@ -93,6 +99,7 @@ func (a *API) preflightScanPlan(c fiber.Ctx) error {
 		ShardCount: manifest.Count, EffectiveWorkers: min(cfg.Workers, int(manifest.Count)), MaxProbesPerShard: scan.MaxProbesPerShard,
 		RequiresConfirmation: workload.RequiresConfirmation(),
 	}
+	freezePortSets(&preflight, plan.portSets)
 	err = a.Store.tx(c.Context(), func(tx pgx.Tx) error {
 		currentTarget, e := readTarget(c.Context(), tx, target.ID)
 		if e != nil {
@@ -102,8 +109,11 @@ func (a *API) preflightScanPlan(c fiber.Ctx) error {
 		if e != nil {
 			return e
 		}
-		if currentTarget.Revision != target.Revision || currentTarget.ArchivedAt != nil || currentPlan.Revision != plan.Revision || currentPlan.ArchivedAt != nil || currentPlan.TargetID != target.ID || !snapshotsMatchPlan(currentPlan.ExclusionIDs, exclusions) {
+		if currentTarget.Revision != target.Revision || currentTarget.ArchivedAt != nil || currentTarget.Sample || currentPlan.Revision != plan.Revision || currentPlan.ArchivedAt != nil || currentPlan.TargetID != target.ID || !snapshotsMatchPlan(currentPlan.ExclusionIDs, exclusions) {
 			return ErrConflict
+		}
+		if e = validateFrozenPortSets(currentPlan, preflight); e != nil {
+			return e
 		}
 		if e = validateFrozenExclusions(c.Context(), tx, exclusions); e != nil {
 			return e
@@ -151,8 +161,11 @@ func (s *Store) ReserveScanPlan(ctx context.Context, scanPlanID, preflightID, ke
 		if e != nil {
 			return e
 		}
-		if plan.ArchivedAt != nil || target.ArchivedAt != nil || preflight.ScanPlanID != scanPlanID || preflight.TargetID != target.ID || preflight.TargetRevision != target.Revision || preflight.ScanPlanRevision != plan.Revision || !snapshotsMatchPlan(plan.ExclusionIDs, preflight.Config.Exclusions) || !time.Now().Before(preflight.ExpiresAt) || preflight.RequiresConfirmation && !confirm {
+		if plan.ArchivedAt != nil || target.ArchivedAt != nil || target.Sample || preflight.ScanPlanID != scanPlanID || preflight.TargetID != target.ID || preflight.TargetRevision != target.Revision || preflight.ScanPlanRevision != plan.Revision || !snapshotsMatchPlan(plan.ExclusionIDs, preflight.Config.Exclusions) || !time.Now().Before(preflight.ExpiresAt) || preflight.RequiresConfirmation && !confirm {
 			return ErrConflict
+		}
+		if e = validateFrozenPortSets(plan, preflight); e != nil {
+			return e
 		}
 		if e = validateFrozenExclusions(ctx, tx, preflight.Config.Exclusions); e != nil {
 			return e

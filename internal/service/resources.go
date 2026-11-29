@@ -33,8 +33,8 @@ func (s *Store) CreateTarget(ctx context.Context, name string, inputs []string) 
 }
 
 func insertTarget(ctx context.Context, tx pgx.Tx, target Target) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO masscanr.targets(id,name,revision,created_at,updated_at,archived_at) VALUES($1,$2,$3,$4,$5,$6)`,
-		target.ID, target.Name, target.Revision, target.CreatedAt, target.UpdatedAt, target.ArchivedAt); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO masscanr.targets(id,name,revision,created_at,updated_at,archived_at,sample) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+		target.ID, target.Name, target.Revision, target.CreatedAt, target.UpdatedAt, target.ArchivedAt, target.Sample); err != nil {
 		return targetNameConflict(err)
 	}
 	return writeTargetEntries(ctx, tx, target)
@@ -59,7 +59,7 @@ func writeTargetEntries(ctx context.Context, tx pgx.Tx, target Target) error {
 
 func readTarget(ctx context.Context, tx pgx.Tx, id string) (Target, error) {
 	var target Target
-	err := tx.QueryRow(ctx, `SELECT id,name,revision,created_at,updated_at,archived_at FROM masscanr.targets WHERE id=$1`, id).Scan(&target.ID, &target.Name, &target.Revision, &target.CreatedAt, &target.UpdatedAt, &target.ArchivedAt)
+	err := tx.QueryRow(ctx, `SELECT id,name,revision,created_at,updated_at,archived_at,sample FROM masscanr.targets WHERE id=$1`, id).Scan(&target.ID, &target.Name, &target.Revision, &target.CreatedAt, &target.UpdatedAt, &target.ArchivedAt, &target.Sample)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Target{}, ErrNotFound
 	}
@@ -223,6 +223,10 @@ func writePlanExclusions(ctx context.Context, tx pgx.Tx, plan ScanPlan) error {
 }
 
 func (s *Store) CreateScanPlan(ctx context.Context, name, targetID string, settings ScanPlanSettings, exclusionIDs ...string) (ScanPlan, error) {
+	return s.createScanPlan(ctx, name, targetID, nil, settings, exclusionIDs)
+}
+
+func (s *Store) createScanPlan(ctx context.Context, name, targetID string, portSetIDs []string, settings ScanPlanSettings, exclusionIDs []string) (ScanPlan, error) {
 	if !validName(name) {
 		return ScanPlan{}, fmt.Errorf("scan plan name must contain 1..200 bytes")
 	}
@@ -236,8 +240,11 @@ func (s *Store) CreateScanPlan(ctx context.Context, name, targetID string, setti
 		if target.ArchivedAt != nil {
 			return ErrConflict
 		}
-		if _, _, e = settings.Config(target.Inputs()); e != nil {
+		if e = bindPlanPortSets(ctx, tx, &plan, nil, portSetIDs, true); e != nil {
 			return e
+		}
+		if _, _, e = plan.Settings.Config(target.Inputs()); e != nil {
+			return invalidPlanSettings{e}
 		}
 		plan.ExclusionIDs, e = validatePlanExclusions(ctx, tx, exclusionIDs)
 		if e != nil {
@@ -259,6 +266,9 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, plan.ID, plan.TargetID, plan.Name, plan.Rev
 	if err != nil {
 		return err
 	}
+	if err = writePlanPortSets(ctx, tx, plan); err != nil {
+		return err
+	}
 	return writePlanExclusions(ctx, tx, plan)
 }
 
@@ -273,34 +283,46 @@ func readScanPlanLocked(ctx context.Context, tx pgx.Tx, id string) (ScanPlan, er
 func readScanPlanQuery(ctx context.Context, tx pgx.Tx, id string, locked bool) (ScanPlan, error) {
 	var plan ScanPlan
 	var settings []byte
-	query := `SELECT id,target_id,name,revision,settings,created_at,updated_at,archived_at FROM masscanr.scan_plans WHERE id=$1`
+	query := `SELECT p.id,p.target_id,p.name,p.revision,p.settings,p.created_at,p.updated_at,p.archived_at
+FROM masscanr.scan_plans p WHERE p.id=$1`
 	if locked {
-		query += ` FOR UPDATE`
+		query += ` FOR UPDATE OF p`
 	}
-	err := tx.QueryRow(ctx, query, id).Scan(&plan.ID, &plan.TargetID, &plan.Name, &plan.Revision, &settings, &plan.CreatedAt, &plan.UpdatedAt, &plan.ArchivedAt)
+	err := tx.QueryRow(ctx, query, id).Scan(&plan.ID, &plan.TargetID, &plan.Name, &plan.Revision,
+		&settings, &plan.CreatedAt, &plan.UpdatedAt, &plan.ArchivedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ScanPlan{}, ErrNotFound
 	}
-	if err == nil {
-		err = json.Unmarshal(settings, &plan.Settings)
+	if err != nil {
+		return ScanPlan{}, err
 	}
-	if err == nil {
-		rows, e := tx.Query(ctx, `SELECT exclusion_id FROM masscanr.scan_plan_exclusions WHERE scan_plan_id=$1 ORDER BY position`, id)
-		if e != nil {
-			return ScanPlan{}, e
-		}
-		defer rows.Close()
-		plan.ExclusionIDs = []string{}
-		for rows.Next() {
-			var exclusionID string
-			if e = rows.Scan(&exclusionID); e != nil {
-				return ScanPlan{}, e
-			}
-			plan.ExclusionIDs = append(plan.ExclusionIDs, exclusionID)
-		}
-		err = rows.Err()
+	if err = json.Unmarshal(settings, &plan.Settings); err != nil {
+		return ScanPlan{}, err
 	}
-	return plan, err
+	sets, err := queryPortSets(ctx, tx, `SELECT `+portSetColumns+`
+FROM masscanr.port_sets WHERE id IN (
+    SELECT port_set_id FROM masscanr.scan_plan_port_sets WHERE scan_plan_id=$1
+) ORDER BY id`, id)
+	if err != nil {
+		return ScanPlan{}, err
+	}
+	if err = plan.setPortSets(sets); err != nil {
+		return ScanPlan{}, err
+	}
+	rows, err := tx.Query(ctx, `SELECT exclusion_id FROM masscanr.scan_plan_exclusions WHERE scan_plan_id=$1 ORDER BY position`, id)
+	if err != nil {
+		return ScanPlan{}, err
+	}
+	defer rows.Close()
+	plan.ExclusionIDs = []string{}
+	for rows.Next() {
+		var exclusionID string
+		if err = rows.Scan(&exclusionID); err != nil {
+			return ScanPlan{}, err
+		}
+		plan.ExclusionIDs = append(plan.ExclusionIDs, exclusionID)
+	}
+	return plan, rows.Err()
 }
 
 func (s *Store) GetScanPlan(ctx context.Context, id string) (ScanPlan, error) {
@@ -314,6 +336,10 @@ func (s *Store) GetScanPlan(ctx context.Context, id string) (ScanPlan, error) {
 }
 
 func (s *Store) UpdateScanPlan(ctx context.Context, plan ScanPlan, revision int64) (ScanPlan, error) {
+	return s.updateScanPlan(ctx, plan, revision, nil, true)
+}
+
+func (s *Store) updateScanPlan(ctx context.Context, plan ScanPlan, revision int64, portSetIDs []string, inline bool) (ScanPlan, error) {
 	if revision < 1 || !validName(plan.Name) {
 		return ScanPlan{}, fmt.Errorf("revision and scan plan name are required")
 	}
@@ -329,11 +355,16 @@ func (s *Store) UpdateScanPlan(ctx context.Context, plan ScanPlan, revision int6
 		if e != nil {
 			return e
 		}
-		if target.ArchivedAt != nil {
+		// Existing plans are editable while their archived targets block execution.
+		if target.ArchivedAt != nil && target.ID != old.TargetID {
 			return ErrConflict
 		}
-		if _, _, e = plan.Settings.Config(target.Inputs()); e != nil {
+		plan.UpdatedAt = time.Now().UTC()
+		if e = bindPlanPortSets(ctx, tx, &plan, &old, portSetIDs, inline); e != nil {
 			return e
+		}
+		if _, _, e = plan.Settings.Config(target.Inputs()); e != nil {
+			return invalidPlanSettings{e}
 		}
 		plan.ExclusionIDs, e = validatePlanExclusions(ctx, tx, plan.ExclusionIDs)
 		if e != nil {
@@ -346,10 +377,18 @@ func (s *Store) UpdateScanPlan(ctx context.Context, plan ScanPlan, revision int6
 		plan.Name = strings.TrimSpace(plan.Name)
 		plan.Revision = revision + 1
 		plan.CreatedAt = old.CreatedAt
-		plan.UpdatedAt = time.Now().UTC()
-		_, e = tx.Exec(ctx, `UPDATE masscanr.scan_plans SET target_id=$2,name=$3,revision=$4,provider=$5,settings=$6,updated_at=$7 WHERE id=$1`, plan.ID, plan.TargetID, strings.TrimSpace(plan.Name), plan.Revision, plan.Settings.Provider, data, plan.UpdatedAt)
+		_, e = tx.Exec(ctx, `UPDATE masscanr.scan_plans SET target_id=$2,name=$3,revision=$4,provider=$5,settings=$6,updated_at=$7 WHERE id=$1`,
+			plan.ID, plan.TargetID, plan.Name, plan.Revision, plan.Settings.Provider, data, plan.UpdatedAt)
 		if e != nil {
 			return e
+		}
+		if !slices.Equal(old.PortSetIDs, plan.PortSetIDs) {
+			if _, e = tx.Exec(ctx, `DELETE FROM masscanr.scan_plan_port_sets WHERE scan_plan_id=$1`, plan.ID); e != nil {
+				return e
+			}
+			if e = writePlanPortSets(ctx, tx, plan); e != nil {
+				return e
+			}
 		}
 		if _, e = tx.Exec(ctx, `DELETE FROM masscanr.scan_plan_exclusions WHERE scan_plan_id=$1`, plan.ID); e != nil {
 			return e

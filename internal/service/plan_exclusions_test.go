@@ -173,7 +173,7 @@ func TestVersion8PlanRelationshipUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Pool.Exec(ctx, `DROP TABLE masscanr.scan_plan_exclusions; UPDATE masscanr.version SET version=8`); err != nil {
+	if _, err := store.Pool.Exec(ctx, `DROP TABLE masscanr.scan_plan_exclusions; DROP TABLE masscanr.scan_plan_port_sets; UPDATE masscanr.version SET version=8`); err != nil {
 		t.Fatal(err)
 	}
 	reopened, err := Open(ctx, store.Pool.Config().ConnString())
@@ -182,7 +182,7 @@ func TestVersion8PlanRelationshipUpgrade(t *testing.T) {
 	}
 	t.Cleanup(reopened.Pool.Close)
 	var version int
-	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 9 {
+	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 12 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if got, err := reopened.GetScanPlan(ctx, plan.ID); err != nil || got.TargetID != target.ID || len(got.ExclusionIDs) != 0 {

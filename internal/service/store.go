@@ -86,7 +86,7 @@ func openStore(ctx context.Context, url string, developmentMode bool) (*Store, e
 CREATE TABLE IF NOT EXISTS masscanr.version (version integer PRIMARY KEY);`); err != nil {
 			return err
 		}
-		initialized, err := tx.Exec(ctx, `INSERT INTO masscanr.version SELECT 9 WHERE NOT EXISTS (SELECT 1 FROM masscanr.version)`)
+		initialized, err := tx.Exec(ctx, `INSERT INTO masscanr.version SELECT 12 WHERE NOT EXISTS (SELECT 1 FROM masscanr.version)`)
 		if err != nil {
 			return err
 		}
@@ -94,7 +94,7 @@ CREATE TABLE IF NOT EXISTS masscanr.version (version integer PRIMARY KEY);`); er
 		if err := tx.QueryRow(ctx, `SELECT count(*), max(version) FROM masscanr.version`).Scan(&count, &version); err != nil {
 			return err
 		}
-		if count != 1 || (version != 4 && version != 5 && version != 6 && version != 7 && version != 8 && version != 9) {
+		if count != 1 || version < 4 || version > 12 {
 			return fmt.Errorf("unsupported database schema: use a fresh development database")
 		}
 		if version == 4 {
@@ -138,9 +138,25 @@ UPDATE masscanr.version SET version=7;`); err != nil {
 			if _, err := tx.Exec(ctx, `UPDATE masscanr.version SET version=9`); err != nil {
 				return err
 			}
+			version = 9
 		}
 		if err := initDomainSchema(ctx, tx); err != nil {
 			return err
+		}
+		if version == 9 {
+			if err := migratePlanPortSets(ctx, tx); err != nil {
+				return err
+			}
+		}
+		if version == 9 || version == 10 {
+			if err := migratePlanPortSetSelections(ctx, tx); err != nil {
+				return err
+			}
+		}
+		if version < 12 {
+			if _, err := tx.Exec(ctx, `UPDATE masscanr.version SET version=12`); err != nil {
+				return err
+			}
 		}
 		if developmentMode && initialized.RowsAffected() == 1 {
 			return seedDevelopmentData(ctx, tx)

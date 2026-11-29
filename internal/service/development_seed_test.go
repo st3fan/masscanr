@@ -1,12 +1,11 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -44,13 +43,35 @@ func TestDevelopmentSeed(t *testing.T) {
 	}
 	targetByID := make(map[string]Target)
 	for _, target := range targets {
-		if target.ArchivedAt == nil || !slices.Equal(target.Inputs(), wants[target.Name].cidrs) {
+		if target.ArchivedAt != nil || !target.Sample || !slices.Equal(target.Inputs(), wants[target.Name].cidrs) {
 			t.Fatalf("unexpected fixture Target %+v", target)
 		}
-		if _, err = store.CreateScanPlan(ctx, "Attempt to reuse fixture", target.ID, DefaultScanPlanSettings()); !errors.Is(err, ErrConflict) {
-			t.Fatalf("expected archived Target to reject new plans, got %v", err)
+		path := "/v1/targets/" + target.ID
+		clear := fmt.Sprintf(`{"data":{"type":"targets","id":%q,"attributes":{"revision":1,"sample":false}}}`, target.ID)
+		if response := request(app, "PATCH", path, clear); response.Code != http.StatusBadRequest {
+			t.Fatalf("sample marker was writable: %d %s", response.Code, response.Body)
+		}
+		entries, err := json.Marshal(target.Inputs())
+		if err != nil {
+			t.Fatal(err)
+		}
+		edit := fmt.Sprintf(`{"data":{"type":"targets","id":%q,"attributes":{"revision":1,"entries":%s}}}`, target.ID, entries)
+		response := request(app, "PATCH", path, edit)
+		var updated Target
+		if err = decodeTestResource(response.Body.Bytes(), &updated); response.Code != http.StatusOK || err != nil ||
+			updated.ArchivedAt != nil || !updated.Sample || updated.Revision != 2 {
+			t.Fatalf("sample Target edit: %d %s (%v)", response.Code, response.Body, err)
 		}
 		targetByID[target.ID] = target
+	}
+
+	sets, err := store.ListPortSets(ctx, "", 10)
+	if err != nil || len(sets) != 3 {
+		t.Fatalf("expected three Port Sets: %+v (%v)", sets, err)
+	}
+	setNames := make(map[string]string)
+	for _, set := range sets {
+		setNames[set.ID] = set.Name
 	}
 
 	response = request(app, "GET", "/v1/scan-plans", "")
@@ -60,68 +81,49 @@ func TestDevelopmentSeed(t *testing.T) {
 	}
 	for _, plan := range plans {
 		want := wants[targetByID[plan.TargetID].Name]
-		if plan.ArchivedAt == nil || plan.Name != want.plan || plan.Settings.Ports != want.ports {
+		if plan.ArchivedAt != nil || plan.Name != want.plan || plan.Settings.Ports != want.ports {
 			t.Fatalf("unexpected fixture ScanPlan %+v", plan)
 		}
-		preflight := request(app, "POST", "/v1/scan-plans/"+plan.ID+"/preflight", "")
+		if targetByID[plan.TargetID].Name == "PepsiCo" {
+			var names []string
+			for _, id := range plan.PortSetIDs {
+				names = append(names, setNames[id])
+			}
+			slices.Sort(names)
+			if !slices.Equal(names, []string{"Databases", "Web"}) {
+				t.Fatalf("expected separate Web and Databases sets, got %v", names)
+			}
+		}
+		path := "/v1/scan-plans/" + plan.ID
+		edit := fmt.Sprintf(`{"data":{"type":"scan-plans","id":%q,"attributes":{"revision":1,"name":%q}}}`, plan.ID, plan.Name+" revised")
+		saved := request(app, "PATCH", path, edit)
+		var updated ScanPlan
+		if err := decodeTestResource(saved.Body.Bytes(), &updated); saved.Code != http.StatusOK || err != nil ||
+			updated.TargetID != plan.TargetID || updated.Revision != 2 || updated.ArchivedAt != nil {
+			t.Fatalf("fixture plan edit: %d %s (%v)", saved.Code, saved.Body, err)
+		}
+		preflight := request(app, "POST", path+"/preflight", "")
 		if preflight.Code != http.StatusConflict {
 			t.Fatalf("fixture preflight returned %d: %s", preflight.Code, preflight.Body)
 		}
 	}
 
-	response = request(app, "GET", "/v1/runs", "")
-	var runs []Run
-	if err = decodeTestList(response.Body.Bytes(), &runs); response.Code != http.StatusOK || err != nil || len(runs) != 2 {
-		t.Fatalf("runs response: %d %s (%v)", response.Code, response.Body, err)
+	reused, err := store.CreateScanPlan(ctx, "Reuse a sample Target", targets[0].ID, DefaultScanPlanSettings())
+	if err != nil || reused.ArchivedAt != nil {
+		t.Fatalf("create plan with sample Target: %+v (%v)", reused, err)
 	}
-	if runs[0].Phase != "failed" || runs[1].Phase != "completed" || runs[1].Summary.Found != 3 {
-		t.Fatalf("unexpected sample runs: %+v", runs)
+	if response := request(app, "POST", "/v1/scan-plans/"+reused.ID+"/preflight", ""); response.Code != http.StatusConflict {
+		t.Fatalf("new plan with sample Target passed preflight: %d %s", response.Code, response.Body)
 	}
-	for _, run := range runs {
-		if run.Active || !run.Settled || !run.Sample || targetByID[run.TargetID].Name != "Home" {
-			t.Fatalf("unexpected sample run state: %+v", run)
-		}
-		body := fmt.Sprintf(`{"data":{"type":"runs","attributes":{"preflight_id":"%s","confirm":true}}}`, run.Plan.ID)
-		req := httptest.NewRequest(http.MethodPost, "/v1/scan-plans/"+run.ScanPlanID+"/start", strings.NewReader(body))
-		req.Header.Set("Content-Type", jsonAPIMediaType)
-		req.Header.Set("Idempotency-Key", "fixture-must-stay-settled")
-		start, err := app.Test(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		start.Body.Close()
-		if start.StatusCode != http.StatusNotFound {
-			t.Fatalf("fixture start returned %d", start.StatusCode)
+
+	for _, path := range []string{"/v1/runs", "/v1/scan-results", vmHistoryPath} {
+		response := request(app, "GET", path, "")
+		var records []json.RawMessage
+		if err := decodeTestList(response.Body.Bytes(), &records); response.Code != http.StatusOK || err != nil || len(records) != 0 {
+			t.Fatalf("expected empty history at %s: %d %s (%v)", path, response.Code, response.Body, err)
 		}
 	}
-	active, err := store.ActiveRuns(ctx)
-	if err != nil || len(active) != 0 {
-		t.Fatalf("unexpected active runs: %v, %v", active, err)
-	}
-	var workerHistory []RunWorker
-	response = request(app, "GET", "/v1/runs/"+runs[1].ID+"/workers", "")
-	if err = decodeTestList(response.Body.Bytes(), &workerHistory); err != nil || response.Code != http.StatusOK ||
-		len(workerHistory) != 2 || workerHistory[0].IP != "192.0.2.41" || workerHistory[1].IP != "192.0.2.42" ||
-		workerHistory[0].Slot != workerHistory[1].Slot || workerHistory[0].Cleanup != "complete" {
-		t.Fatalf("sample replacement history: %d %s (%v)", response.Code, response.Body, err)
-	}
-	workerHistory = nil
-	response = request(app, "GET", "/v1/runs/"+runs[0].ID+"/workers", "")
-	if err = decodeTestList(response.Body.Bytes(), &workerHistory); err != nil || response.Code != http.StatusOK ||
-		len(workerHistory) != 1 || workerHistory[0].IP != "" {
-		t.Fatalf("sample missing IP: %d %s (%v)", response.Code, response.Body, err)
-	}
-	var results []ScanResult
-	response = request(app, "GET", "/v1/scan-results", "")
-	if err = decodeTestList(response.Body.Bytes(), &results); err != nil || response.Code != http.StatusOK || len(results) != 3 {
-		t.Fatalf("sample results: %d %s (%v)", response.Code, response.Body, err)
-	}
-	for _, result := range results {
-		if !result.Sample || result.RunID != runs[1].ID || result.TargetID != runs[1].TargetID {
-			t.Fatalf("sample finding provenance: %+v", result)
-		}
-	}
-	checkDevelopmentSeedState(t, url, true, 3, 3, 2)
+	checkDevelopmentSeedState(t, url, true, 3, 4, 0)
 }
 
 func TestDevelopmentSeedLeavesInitializedDatabaseAlone(t *testing.T) {
@@ -159,5 +161,25 @@ func checkDevelopmentSeedState(t *testing.T, url string, enabled bool, wantTarge
     (SELECT count(*) FROM masscanr.runs)`).Scan(&targets, &plans, &runs)
 	if err != nil || targets != wantTargets || plans != wantPlans || runs != wantRuns {
 		t.Fatalf("development=%t targets=%d plans=%d runs=%d (%v)", enabled, targets, plans, runs, err)
+	}
+}
+
+func TestSampleTargetCannotReserveLiveRun(t *testing.T) {
+	store := testStore(t)
+	ctx := t.Context()
+	target, err := store.CreateTarget(ctx, "Offline test target", []string{"192.0.2.10/32"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := store.CreateScanPlan(ctx, "Offline test plan", target.ID, DefaultScanPlanSettings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	preflight := portSetPreflight(t, portSetTestApp(store), plan.ID)
+	if _, err := store.Pool.Exec(ctx, `UPDATE masscanr.targets SET sample=true WHERE id=$1`, target.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ReserveScanPlan(ctx, plan.ID, preflight.ID, "sample-target", true); !errors.Is(err, ErrConflict) {
+		t.Fatalf("sample Target allowed a live reservation: %v", err)
 	}
 }

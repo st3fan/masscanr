@@ -91,6 +91,42 @@ export interface paths {
         patch: operations["updateExclusion"];
         trace?: never;
     };
+    "/v1/port-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List port sets */
+        get: operations["listPortSets"];
+        put?: never;
+        /** Create a reusable TCP port set */
+        post: operations["createPortSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/port-sets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a port set */
+        get: operations["getPortSet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update or archive a port set */
+        patch: operations["updatePortSet"];
+        trace?: never;
+    };
     "/v1/runs": {
         parameters: {
             query?: never;
@@ -463,6 +499,12 @@ export interface components {
             /** Format: int64 */
             Scan: number;
         };
+        runapiPortSetSnapshot: {
+            id: string;
+            name: string;
+            /** Format: int64 */
+            revision: number;
+        };
         runapiPreflight: {
             config: components["schemas"]["scanConfig"];
             /** Format: int64 */
@@ -473,6 +515,11 @@ export interface components {
             id: string;
             /** Format: int64 */
             max_probes_per_shard: number;
+            port_set_id?: string;
+            port_set_name?: string;
+            /** Format: int64 */
+            port_set_revision?: number;
+            port_sets?: components["schemas"]["runapiPortSetSnapshot"][] | null;
             requested_scope?: string[] | null;
             requires_confirmation: boolean;
             scan_plan_id?: string;
@@ -2341,6 +2388,1294 @@ export interface operations {
                             };
                             /** @constant */
                             type: "exclusions";
+                        };
+                        links?: {
+                            [key: string]: unknown;
+                        };
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "400"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "404"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "406"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "409"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "413"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "415"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "422"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "500"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "502"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "503"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    listPortSets: {
+        parameters: {
+            query?: {
+                limit?: number;
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JSON:API resource document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "attributes": {
+                     *             "archived_at": null,
+                     *             "created_at": "0001-01-01T00:00:00Z",
+                     *             "name": "",
+                     *             "ports": "",
+                     *             "revision": 0,
+                     *             "updated_at": "0001-01-01T00:00:00Z"
+                     *           },
+                     *           "id": "example-id",
+                     *           "type": "port-sets"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        data: {
+                            attributes: {
+                                /** Format: date-time */
+                                archived_at: string | null;
+                                /** Format: date-time */
+                                created_at: string;
+                                name: string;
+                                ports: string;
+                                /** Format: int64 */
+                                revision: number;
+                                /** Format: date-time */
+                                updated_at: string;
+                            };
+                            id: string;
+                            links?: {
+                                [key: string]: unknown;
+                            };
+                            relationships?: {
+                                [key: string]: unknown;
+                            };
+                            /** @constant */
+                            type: "port-sets";
+                        }[];
+                        links?: {
+                            [key: string]: unknown;
+                        };
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "400"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "404"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "406"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "409"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "413"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "415"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "422"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "500"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "502"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "503"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    createPortSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "data": {
+                 *         "attributes": {
+                 *           "name": "Web",
+                 *           "ports": "80,443"
+                 *         },
+                 *         "type": "port-sets"
+                 *       }
+                 *     }
+                 */
+                "application/vnd.api+json": {
+                    data: {
+                        attributes: {
+                            name: string;
+                            /** @description Comma-separated TCP ports and ranges. */
+                            ports: string;
+                        };
+                        id?: string;
+                        /** @constant */
+                        type: "port-sets";
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description JSON:API resource document */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "attributes": {
+                     *           "archived_at": null,
+                     *           "created_at": "0001-01-01T00:00:00Z",
+                     *           "name": "",
+                     *           "ports": "",
+                     *           "revision": 0,
+                     *           "updated_at": "0001-01-01T00:00:00Z"
+                     *         },
+                     *         "id": "example-id",
+                     *         "type": "port-sets"
+                     *       }
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        data: {
+                            attributes: {
+                                /** Format: date-time */
+                                archived_at: string | null;
+                                /** Format: date-time */
+                                created_at: string;
+                                name: string;
+                                ports: string;
+                                /** Format: int64 */
+                                revision: number;
+                                /** Format: date-time */
+                                updated_at: string;
+                            };
+                            id: string;
+                            links?: {
+                                [key: string]: unknown;
+                            };
+                            relationships?: {
+                                [key: string]: unknown;
+                            };
+                            /** @constant */
+                            type: "port-sets";
+                        };
+                        links?: {
+                            [key: string]: unknown;
+                        };
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "400"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "404"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "406"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "409"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "413"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "415"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "422"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "500"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "502"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "503"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getPortSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JSON:API resource document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "attributes": {
+                     *           "archived_at": null,
+                     *           "created_at": "0001-01-01T00:00:00Z",
+                     *           "name": "",
+                     *           "ports": "",
+                     *           "revision": 0,
+                     *           "updated_at": "0001-01-01T00:00:00Z"
+                     *         },
+                     *         "id": "example-id",
+                     *         "type": "port-sets"
+                     *       }
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        data: {
+                            attributes: {
+                                /** Format: date-time */
+                                archived_at: string | null;
+                                /** Format: date-time */
+                                created_at: string;
+                                name: string;
+                                ports: string;
+                                /** Format: int64 */
+                                revision: number;
+                                /** Format: date-time */
+                                updated_at: string;
+                            };
+                            id: string;
+                            links?: {
+                                [key: string]: unknown;
+                            };
+                            relationships?: {
+                                [key: string]: unknown;
+                            };
+                            /** @constant */
+                            type: "port-sets";
+                        };
+                        links?: {
+                            [key: string]: unknown;
+                        };
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "400"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "404"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "406"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "409"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "413"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "415"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "422"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "500"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "502"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description JSON:API error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "errors": [
+                     *         {
+                     *           "detail": "request failed",
+                     *           "status": "503"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        errors: {
+                            detail: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    updatePortSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "data": {
+                 *         "attributes": {
+                 *           "ports": "80,443,8080",
+                 *           "revision": 1
+                 *         },
+                 *         "id": "port-set-id",
+                 *         "type": "port-sets"
+                 *       }
+                 *     }
+                 */
+                "application/vnd.api+json": {
+                    data: {
+                        attributes: {
+                            /** @description Send true on its own to archive this port set. */
+                            archived?: boolean;
+                            name?: string;
+                            ports?: string;
+                            revision: number;
+                        };
+                        id: string;
+                        /** @constant */
+                        type: "port-sets";
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description JSON:API resource document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "attributes": {
+                     *           "archived_at": null,
+                     *           "created_at": "0001-01-01T00:00:00Z",
+                     *           "name": "",
+                     *           "ports": "",
+                     *           "revision": 0,
+                     *           "updated_at": "0001-01-01T00:00:00Z"
+                     *         },
+                     *         "id": "example-id",
+                     *         "type": "port-sets"
+                     *       }
+                     *     }
+                     */
+                    "application/vnd.api+json": {
+                        data: {
+                            attributes: {
+                                /** Format: date-time */
+                                archived_at: string | null;
+                                /** Format: date-time */
+                                created_at: string;
+                                name: string;
+                                ports: string;
+                                /** Format: int64 */
+                                revision: number;
+                                /** Format: date-time */
+                                updated_at: string;
+                            };
+                            id: string;
+                            links?: {
+                                [key: string]: unknown;
+                            };
+                            relationships?: {
+                                [key: string]: unknown;
+                            };
+                            /** @constant */
+                            type: "port-sets";
                         };
                         links?: {
                             [key: string]: unknown;
@@ -4678,6 +6013,7 @@ export interface operations {
                      *             "archived_at": null,
                      *             "created_at": "0001-01-01T00:00:00Z",
                      *             "name": "",
+                     *             "port_set_ids": null,
                      *             "revision": 0,
                      *             "settings": {
                      *               "backend": "",
@@ -4704,9 +6040,12 @@ export interface operations {
                             attributes: {
                                 /** Format: date-time */
                                 archived_at: string | null;
+                                archived_port_set_ids?: string[] | null;
                                 /** Format: date-time */
                                 created_at: string;
                                 name: string;
+                                port_set_id?: string;
+                                port_set_ids: string[] | null;
                                 /** Format: int64 */
                                 revision: number;
                                 settings: components["schemas"]["serviceScanPlanSettings"];
@@ -4989,6 +6328,10 @@ export interface operations {
                  *       "data": {
                  *         "attributes": {
                  *           "name": "Daily TCP",
+                 *           "port_set_ids": [
+                 *             "web-port-set-id",
+                 *             "database-port-set-id"
+                 *           ],
                  *           "target_name": "External Network"
                  *         },
                  *         "type": "scan-plans"
@@ -4997,14 +6340,17 @@ export interface operations {
                  */
                 "application/vnd.api+json": {
                     data: {
-                        /** @description Provide exactly one of target_id or target_name. */
+                        /** @description Provide exactly one of target_id or target_name. Provide port_set_ids for a named selection. The effective ports are the union of the selected sets. Legacy single-set and inline settings.ports inputs are supported. */
                         attributes: {
                             name: string;
+                            /** @deprecated */
+                            port_set_id?: string;
+                            port_set_ids?: string[];
                             settings?: {
                                 backend: string;
                                 cleanup_timeout: string;
                                 instance_type: string;
-                                ports: string;
+                                ports?: string;
                                 provider: string;
                                 /** Format: int64 */
                                 rate: number;
@@ -5046,6 +6392,7 @@ export interface operations {
                      *           "archived_at": null,
                      *           "created_at": "0001-01-01T00:00:00Z",
                      *           "name": "",
+                     *           "port_set_ids": null,
                      *           "revision": 0,
                      *           "settings": {
                      *             "backend": "",
@@ -5071,9 +6418,12 @@ export interface operations {
                             attributes: {
                                 /** Format: date-time */
                                 archived_at: string | null;
+                                archived_port_set_ids?: string[] | null;
                                 /** Format: date-time */
                                 created_at: string;
                                 name: string;
+                                port_set_id?: string;
+                                port_set_ids: string[] | null;
                                 /** Format: int64 */
                                 revision: number;
                                 settings: components["schemas"]["serviceScanPlanSettings"];
@@ -5366,6 +6716,7 @@ export interface operations {
                      *           "archived_at": null,
                      *           "created_at": "0001-01-01T00:00:00Z",
                      *           "name": "",
+                     *           "port_set_ids": null,
                      *           "revision": 0,
                      *           "settings": {
                      *             "backend": "",
@@ -5391,9 +6742,12 @@ export interface operations {
                             attributes: {
                                 /** Format: date-time */
                                 archived_at: string | null;
+                                archived_port_set_ids?: string[] | null;
                                 /** Format: date-time */
                                 created_at: string;
                                 name: string;
+                                port_set_id?: string;
+                                port_set_ids: string[] | null;
                                 /** Format: int64 */
                                 revision: number;
                                 settings: components["schemas"]["serviceScanPlanSettings"];
@@ -5689,10 +7043,13 @@ export interface operations {
                  */
                 "application/vnd.api+json": {
                     data: {
-                        /** @description Provide at most one of target_id or target_name. To permanently archive, send archived:true without other changes. Archived plans are read-only and cannot start new runs; existing runs continue. */
+                        /** @description Provide at most one of target_id or target_name. Provide port_set_ids to replace the selection and use the union of its ports. Legacy single-set and inline inputs can change single-set plans. Send archived:true by itself to archive. */
                         attributes: {
                             archived?: boolean;
                             name?: string;
+                            /** @deprecated */
+                            port_set_id?: string;
+                            port_set_ids?: string[];
                             revision: number;
                             settings?: {
                                 backend?: string;
@@ -5740,6 +7097,7 @@ export interface operations {
                      *           "archived_at": null,
                      *           "created_at": "0001-01-01T00:00:00Z",
                      *           "name": "",
+                     *           "port_set_ids": null,
                      *           "revision": 0,
                      *           "settings": {
                      *             "backend": "",
@@ -5765,9 +7123,12 @@ export interface operations {
                             attributes: {
                                 /** Format: date-time */
                                 archived_at: string | null;
+                                archived_port_set_ids?: string[] | null;
                                 /** Format: date-time */
                                 created_at: string;
                                 name: string;
+                                port_set_id?: string;
+                                port_set_ids: string[] | null;
                                 /** Format: int64 */
                                 revision: number;
                                 settings: components["schemas"]["serviceScanPlanSettings"];
@@ -6107,6 +7468,11 @@ export interface operations {
                                 expires_at: string;
                                 /** Format: int64 */
                                 max_probes_per_shard: number;
+                                port_set_id?: string;
+                                port_set_name?: string;
+                                /** Format: int64 */
+                                port_set_revision?: number;
+                                port_sets?: components["schemas"]["runapiPortSetSnapshot"][] | null;
                                 requested_scope?: string[] | null;
                                 requires_confirmation: boolean;
                                 scan_plan_id?: string;
@@ -7532,6 +8898,8 @@ export interface operations {
                                 name: string;
                                 /** Format: int64 */
                                 revision: number;
+                                /** @description Seeded example scope for the mock dataset. */
+                                sample?: boolean;
                                 /** Format: date-time */
                                 updated_at: string;
                             };
@@ -7865,6 +9233,8 @@ export interface operations {
                                 name: string;
                                 /** Format: int64 */
                                 revision: number;
+                                /** @description Seeded example scope for the mock dataset. */
+                                sample?: boolean;
                                 /** Format: date-time */
                                 updated_at: string;
                             };
@@ -8172,6 +9542,8 @@ export interface operations {
                                 name: string;
                                 /** Format: int64 */
                                 revision: number;
+                                /** @description Seeded example scope for the mock dataset. */
+                                sample?: boolean;
                                 /** Format: date-time */
                                 updated_at: string;
                             };
@@ -8508,6 +9880,8 @@ export interface operations {
                                 name: string;
                                 /** Format: int64 */
                                 revision: number;
+                                /** @description Seeded example scope for the mock dataset. */
+                                sample?: boolean;
                                 /** Format: date-time */
                                 updated_at: string;
                             };
@@ -8815,6 +10189,8 @@ export interface operations {
                                 name: string;
                                 /** Format: int64 */
                                 revision: number;
+                                /** @description Seeded example scope for the mock dataset. */
+                                sample?: boolean;
                                 /** Format: date-time */
                                 updated_at: string;
                             };
@@ -9151,6 +10527,8 @@ export interface operations {
                                 name: string;
                                 /** Format: int64 */
                                 revision: number;
+                                /** @description Seeded example scope for the mock dataset. */
+                                sample?: boolean;
                                 /** Format: date-time */
                                 updated_at: string;
                             };

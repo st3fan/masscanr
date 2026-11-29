@@ -71,7 +71,7 @@ func TestFreshDomainSchemaConstraints(t *testing.T) {
 	store := testStore(t)
 	ctx := context.Background()
 	var version int
-	if err := store.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 9 {
+	if err := store.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 12 {
 		t.Fatalf("schema version %d: %v", version, err)
 	}
 	now := time.Now().UTC()
@@ -85,17 +85,30 @@ func TestFreshDomainSchemaConstraints(t *testing.T) {
 	if _, err := store.Pool.Exec(ctx, `INSERT INTO masscanr.target_entries(id,target_id,position,kind,selector,input) VALUES($1,$2,1,'cidr','192.0.2.1/32','192.0.2.1/32')`, newID(), targetID); err == nil {
 		t.Fatal("accepted duplicate normalized selector")
 	}
-	if _, err := store.Pool.Exec(ctx, `INSERT INTO masscanr.scan_plans(id,target_id,name,revision,provider,settings,created_at,updated_at) VALUES($1,$2,'Daily',1,'vultr','{}',$3,$3)`, planID, targetID, now); err != nil {
+	set, err := store.CreatePortSet(ctx, "Web", "80")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Pool.Exec(ctx, `INSERT INTO masscanr.scan_plans(id,target_id,name,revision,provider,settings,created_at,updated_at) VALUES($1,$2,'Other',1,'digitalocean','{}',$3,$3)`, newID(), targetID, now); err != nil {
+	const insert = `INSERT INTO masscanr.scan_plans(id,target_id,name,revision,provider,settings,created_at,updated_at)
+VALUES($1,$2,$3,1,$4,'{}',$5,$5)`
+	if _, err := store.Pool.Exec(ctx, insert, planID, targetID, "Daily", "vultr", now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Pool.Exec(ctx, `INSERT INTO masscanr.scan_plans(id,target_id,name,revision,provider,settings,created_at,updated_at) VALUES($1,$2,'Bad',1,'vultr','{}',$3,$3)`, newID(), newID(), now); err == nil {
+	if _, err := store.Pool.Exec(ctx, insert, newID(), targetID, "Other", "digitalocean", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Pool.Exec(ctx, insert, newID(), newID(), "Bad", "vultr", now); err == nil {
 		t.Fatal("accepted plan with missing Target")
 	}
-	if _, err := store.Pool.Exec(ctx, `INSERT INTO masscanr.scan_plans(id,target_id,name,revision,provider,settings,created_at,updated_at) VALUES($1,$2,'Bad',1,'other','{}',$3,$3)`, newID(), targetID, now); err == nil {
+	if _, err := store.Pool.Exec(ctx, insert, newID(), targetID, "Bad", "other", now); err == nil {
 		t.Fatal("accepted unsupported provider")
+	}
+	const link = `INSERT INTO masscanr.scan_plan_port_sets(scan_plan_id,port_set_id) VALUES($1,$2)`
+	if _, err := store.Pool.Exec(ctx, link, planID, set.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Pool.Exec(ctx, link, planID, newID()); err == nil {
+		t.Fatal("accepted plan with missing Port Set")
 	}
 }
 
@@ -113,15 +126,16 @@ UPDATE masscanr.version SET version=4;`); err != nil {
 	}
 	t.Cleanup(reopened.Pool.Close)
 	var version int
-	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 9 {
+	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 12 {
 		t.Fatalf("migrated schema version %d: %v", version, err)
 	}
-	now := time.Now().UTC()
-	targetID := newID()
-	if _, err := reopened.Pool.Exec(ctx, `INSERT INTO masscanr.targets(id,name,revision,created_at,updated_at) VALUES($1,'Scope',1,$2,$2)`, targetID, now); err != nil {
+	target, err := reopened.CreateTarget(ctx, "Scope", []string{"192.0.2.0/24"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reopened.Pool.Exec(ctx, `INSERT INTO masscanr.scan_plans(id,target_id,name,revision,provider,settings,created_at,updated_at) VALUES($1,$2,'DigitalOcean',1,'digitalocean','{}',$3,$3)`, newID(), targetID, now); err != nil {
+	settings := DefaultScanPlanSettings()
+	settings.Provider = "digitalocean"
+	if _, err := reopened.CreateScanPlan(ctx, "DigitalOcean", target.ID, settings); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -138,6 +152,7 @@ func TestVersion6ScanPlanArchiveMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := store.Pool.Exec(ctx, `ALTER TABLE masscanr.scan_plans DROP COLUMN archived_at;
+DROP TABLE masscanr.scan_plan_port_sets;
 UPDATE masscanr.version SET version=6;`); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +162,7 @@ UPDATE masscanr.version SET version=6;`); err != nil {
 	}
 	t.Cleanup(reopened.Pool.Close)
 	var version int
-	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 9 {
+	if err := reopened.Pool.QueryRow(ctx, `SELECT version FROM masscanr.version`).Scan(&version); err != nil || version != 12 {
 		t.Fatalf("migrated schema version %d: %v", version, err)
 	}
 	got, err := reopened.GetScanPlan(ctx, plan.ID)
