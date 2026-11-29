@@ -285,11 +285,7 @@ function PlanForm({
                 {targets.data?.data
                   .filter((item) => !item.attributes.archived_at)
                   .map((item) => (
-                    <option
-                      key={item.id}
-                      value={item.attributes.name}
-                      label={item.attributes.sample ? 'Sample Target' : undefined}
-                    />
+                    <option key={item.id} value={item.attributes.name} />
                   ))}
               </datalist>
               <p className="text-xs text-muted-foreground">
@@ -297,11 +293,6 @@ function PlanForm({
                   ? 'The saved Target is archived. Choose an active Target to enable execution.'
                   : 'Choose a saved active Target or type its exact name. Scope is managed on the Target.'}
               </p>
-              {target?.attributes.sample && draft.targetName === target.attributes.name && (
-                <p className="text-xs text-muted-foreground">
-                  Choose an authorized live Target when you want to execute this plan.
-                </p>
-              )}
               {targets.error && (
                 <p className="text-xs text-muted-foreground">
                   Target suggestions are unavailable. You can still enter an exact Target name.

@@ -33,8 +33,8 @@ func (s *Store) CreateTarget(ctx context.Context, name string, inputs []string) 
 }
 
 func insertTarget(ctx context.Context, tx pgx.Tx, target Target) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO masscanr.targets(id,name,revision,created_at,updated_at,archived_at,sample) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-		target.ID, target.Name, target.Revision, target.CreatedAt, target.UpdatedAt, target.ArchivedAt, target.Sample); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO masscanr.targets(id,name,revision,created_at,updated_at,archived_at) VALUES($1,$2,$3,$4,$5,$6)`,
+		target.ID, target.Name, target.Revision, target.CreatedAt, target.UpdatedAt, target.ArchivedAt); err != nil {
 		return targetNameConflict(err)
 	}
 	return writeTargetEntries(ctx, tx, target)
@@ -59,7 +59,7 @@ func writeTargetEntries(ctx context.Context, tx pgx.Tx, target Target) error {
 
 func readTarget(ctx context.Context, tx pgx.Tx, id string) (Target, error) {
 	var target Target
-	err := tx.QueryRow(ctx, `SELECT id,name,revision,created_at,updated_at,archived_at,sample FROM masscanr.targets WHERE id=$1`, id).Scan(&target.ID, &target.Name, &target.Revision, &target.CreatedAt, &target.UpdatedAt, &target.ArchivedAt, &target.Sample)
+	err := tx.QueryRow(ctx, `SELECT id,name,revision,created_at,updated_at,archived_at FROM masscanr.targets WHERE id=$1`, id).Scan(&target.ID, &target.Name, &target.Revision, &target.CreatedAt, &target.UpdatedAt, &target.ArchivedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Target{}, ErrNotFound
 	}

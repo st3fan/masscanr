@@ -114,8 +114,8 @@ and their corresponding ScanPlans. Run, result, and VM history starts empty.
 Use `MASSCANR_DEVELOPMENT_MODE=false` in the private preview configuration to
 opt out. For native or ordinary Compose development, set
 `MASSCANR_DEVELOPMENT_MODE=true` before the first startup of a fresh database.
-The seed transaction runs once. The named example Targets are available for
-plan configuration. Live execution requires an active, authorized Target.
+The seed transaction runs once. The named Targets start active and editable.
+Review the frozen scope and confirm authorization before starting a scan.
 
 For the client, put these settings in this checkout's ignored `.env`, or
 export them in the shell. Exported values take precedence. Keep the token out

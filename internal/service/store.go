@@ -86,7 +86,7 @@ func openStore(ctx context.Context, url string, developmentMode bool) (*Store, e
 CREATE TABLE IF NOT EXISTS masscanr.version (version integer PRIMARY KEY);`); err != nil {
 			return err
 		}
-		initialized, err := tx.Exec(ctx, `INSERT INTO masscanr.version SELECT 12 WHERE NOT EXISTS (SELECT 1 FROM masscanr.version)`)
+		initialized, err := tx.Exec(ctx, `INSERT INTO masscanr.version SELECT 13 WHERE NOT EXISTS (SELECT 1 FROM masscanr.version)`)
 		if err != nil {
 			return err
 		}
@@ -94,7 +94,7 @@ CREATE TABLE IF NOT EXISTS masscanr.version (version integer PRIMARY KEY);`); er
 		if err := tx.QueryRow(ctx, `SELECT count(*), max(version) FROM masscanr.version`).Scan(&count, &version); err != nil {
 			return err
 		}
-		if count != 1 || version < 4 || version > 12 {
+		if count != 1 || version < 4 || version > 13 {
 			return fmt.Errorf("unsupported database schema: use a fresh development database")
 		}
 		if version == 4 {
@@ -153,8 +153,9 @@ UPDATE masscanr.version SET version=7;`); err != nil {
 				return err
 			}
 		}
-		if version < 12 {
-			if _, err := tx.Exec(ctx, `UPDATE masscanr.version SET version=12`); err != nil {
+		if version < 13 {
+			if _, err := tx.Exec(ctx, `ALTER TABLE masscanr.targets DROP COLUMN IF EXISTS sample;
+UPDATE masscanr.version SET version=13;`); err != nil {
 				return err
 			}
 		}

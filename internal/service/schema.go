@@ -17,7 +17,6 @@ CREATE TABLE IF NOT EXISTS masscanr.targets (
     updated_at timestamptz NOT NULL,
     archived_at timestamptz
 );
-ALTER TABLE masscanr.targets ADD COLUMN IF NOT EXISTS sample boolean NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX IF NOT EXISTS targets_name_unique ON masscanr.targets (lower(btrim(name)));
 CREATE TABLE IF NOT EXISTS masscanr.target_entries (
     id text PRIMARY KEY,

@@ -19,7 +19,6 @@ type Target struct {
 	UpdatedAt  time.Time     `json:"updated_at"`
 	ArchivedAt *time.Time    `json:"archived_at,omitempty"`
 	Entries    []TargetEntry `json:"entries"`
-	Sample     bool          `json:"sample,omitempty" doc:"Seeded example scope for the mock dataset."`
 }
 
 // TargetEntry order is significant for overlapping selector attribution.
