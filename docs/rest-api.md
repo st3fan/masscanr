@@ -230,6 +230,29 @@ already in flight may still return a VM that needs cleanup. Poll the run until
 cleanup settles, and use the separate scan and cleanup outcomes to interpret
 the result.
 
+## Banner discovery
+
+Set `settings.banner_discovery` to `true` on a ScanPlan to opt in. Preflight
+freezes the endpoint limit and requires confirmation. The worker checks up to
+100 distinct observed open TCP endpoints from completed shards in the run's
+effective scope. Requests use the literal observed IP and port, including
+nonstandard ports. The probes check HTTP, HTTPS, and direct TLS. Discovery
+uses the endpoint as observed and leaves redirects unvisited.
+
+`scan-results` includes `banner_discovery` when an endpoint was selected. Its
+state is `identified`, `unidentified`, or `incomplete`. It can contain the HTTP
+status, title, server header, inferred technologies, negotiated TLS version,
+and leaf certificate subject and expiry. Evidence includes its observation
+time and tool identity. The endpoint can still be open when its service is
+unidentified. A direct IP probe can miss applications that require a hostname.
+
+The controller downloads and verifies pinned ProjectDiscovery httpx and tlsx
+releases over HTTPS and stages them on temporary x64 workers. The application
+stores selected metadata in PostgreSQL independently of the port journal and
+its exports. Replaying the journal preserves existing banner evidence. Stopping
+the run cancels further discovery and preserves any committed evidence. Discovery
+can be incomplete while the underlying port scan and cleanup both succeed.
+
 ## Results, evidence, and coverage
 
 The controller validates each open TCP finding against the frozen scope and

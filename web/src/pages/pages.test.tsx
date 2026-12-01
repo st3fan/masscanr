@@ -65,6 +65,51 @@ it('explains that missing results do not imply closed ports', async () => {
   expect(screen.getByText(/does not establish that ports are closed/i)).toBeTruthy()
 })
 
+it('shows service evidence without interpreting a remote title as markup', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      respond({
+        data: [
+          {
+            type: 'scan-results',
+            id: 'discovered-result',
+            attributes: {
+              ip: '192.0.2.10',
+              port: 8443,
+              protocol: 'tcp',
+              run_id: 'run-1',
+              observations: 1,
+              coverage: 'complete',
+              banner_discovery: {
+                state: 'identified',
+                observed_at: '2026-01-01T00:00:00Z',
+                evidence: [
+                  {
+                    protocol: 'https',
+                    tool: 'httpx fixture',
+                    status_code: 200,
+                    title: '<img src=x>',
+                    server: 'nginx',
+                    technologies: ['WordPress'],
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      }),
+    ),
+  )
+  renderPage(<ResultsPage />)
+  const row = await screen.findByRole('row', { name: /192\.0\.2\.10/ })
+  await userEvent.click(within(row).getByText('HTTPS', { exact: true }))
+  expect(within(row).getByText('HTTPS 200')).toBeTruthy()
+  expect(within(row).getByText('Detected technologies WordPress')).toBeTruthy()
+  expect(within(row).getByText('<img src=x>')).toBeTruthy()
+  expect(within(row).queryByRole('img')).toBeNull()
+})
+
 it('identifies a seeded finding as sample data', async () => {
   vi.stubGlobal(
     'fetch',

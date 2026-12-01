@@ -4,6 +4,7 @@ import type { ColumnDef, SortingState } from '@tanstack/react-table'
 import { useSearchParams, Link } from 'react-router-dom'
 import { api, nextCursor, type ScanResult } from '@/api/client'
 import { DataTable } from '@/components/data-table'
+import { formatTime } from '@/components/domain'
 import { PageHeader } from '@/components/layout'
 import { useCursorPagination } from '@/components/pagination'
 import { ErrorState, LoadingState } from '@/components/states'
@@ -11,6 +12,49 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+
+function ServiceEvidence({
+  discovery,
+}: {
+  discovery: ScanResult['attributes']['banner_discovery']
+}) {
+  if (!discovery) return <span className="text-muted-foreground">Not checked</span>
+  const items = discovery.evidence ?? []
+  if (items.length === 0) {
+    return (
+      <span className="text-muted-foreground">
+        {discovery.state === 'incomplete' ? 'Discovery incomplete' : 'Unidentified'}
+      </span>
+    )
+  }
+  return (
+    <details className="min-w-36 max-w-60 whitespace-normal">
+      <summary className="cursor-pointer font-medium">
+        {items.map((item) => item.protocol.toUpperCase()).join(', ')}
+        {discovery.state === 'incomplete' && ' · partial'}
+      </summary>
+      <ul className="mt-2 space-y-2 text-xs">
+        {items.map((item) => (
+          <li key={item.protocol} className="space-y-0.5 break-words">
+            <div className="font-medium">
+              {item.protocol.toUpperCase()} {item.status_code ?? item.tls_version}
+            </div>
+            {item.title && <div>{item.title}</div>}
+            {item.server && <div>Server {item.server}</div>}
+            {item.technologies?.length ? (
+              <div>Detected technologies {item.technologies.join(', ')}</div>
+            ) : null}
+            {item.certificate_subject && <div>Certificate {item.certificate_subject}</div>}
+            {item.certificate_expires && <div>Expires {formatTime(item.certificate_expires)}</div>}
+            <div className="text-muted-foreground">
+              {item.tool} · {formatTime(discovery.observed_at)}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
 
 const columns: ColumnDef<ScanResult>[] = [
   {
@@ -28,6 +72,11 @@ const columns: ColumnDef<ScanResult>[] = [
       </span>
     ),
     enableSorting: true,
+  },
+  {
+    header: 'Service',
+    cell: ({ row }) => <ServiceEvidence discovery={row.original.attributes.banner_discovery} />,
+    enableSorting: false,
   },
   {
     header: 'Run',

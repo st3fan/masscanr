@@ -55,6 +55,7 @@ function preflight(expiresAt = '2099-01-01T00:00:00Z') {
       workload: { Addresses: 256, Ports: 2, Probes: 512 },
       config: {
         Backend: 'masscan',
+        BannerEndpointLimit: 100,
         Provider: 'vultr',
         Region: 'atl',
         InstanceType: 'vc2-1c-1gb',
@@ -130,6 +131,7 @@ it('shows frozen requested and effective scope before deliberate confirmation, t
   expect(screen.getByText('AS64500')).toBeTruthy()
   expect(screen.getByText(/AS source: RIPE/)).toBeTruthy()
   expect(screen.getByText('Effective IPv4 scan scope')).toBeTruthy()
+  expect(screen.getByText(/up to 100 observed open endpoints/)).toBeTruthy()
   expect(screen.getAllByText(/192\.0\.2\.0\/24/)).toHaveLength(2)
   expect(screen.getByText('512')).toBeTruthy()
   expect(fetch.mock.calls.some(([path]) => path.endsWith('/start'))).toBe(false)

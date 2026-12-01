@@ -408,6 +408,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BannerDiscovery: {
+            evidence?: components["schemas"]["scanBannerEvidence"][] | null;
+            /** Format: date-time */
+            observed_at: string;
+            /** @enum {string} */
+            state: "identified" | "unidentified" | "incomplete";
+        };
         Identity: {
             Build: string;
             Name: string;
@@ -561,8 +568,24 @@ export interface components {
             slot?: number;
             state: string;
         };
+        scanBannerEvidence: {
+            /** Format: date-time */
+            certificate_expires?: string;
+            certificate_subject?: string;
+            /** @enum {string} */
+            protocol: "http" | "https" | "tls";
+            server?: string;
+            /** Format: int64 */
+            status_code?: number;
+            technologies?: string[] | null;
+            title?: string;
+            tls_version?: string;
+            tool: string;
+        };
         scanConfig: {
             Backend: string;
+            /** Format: int64 */
+            BannerEndpointLimit?: number;
             Exclusions: components["schemas"]["scanExclusionSnapshot"][] | null;
             Image: string;
             InstanceType: string;
@@ -670,6 +693,8 @@ export interface components {
         };
         serviceScanPlanSettings: {
             backend: string;
+            /** @description Identify web and TLS services on observed open endpoints. */
+            banner_discovery?: boolean;
             cleanup_timeout: string;
             instance_type: string;
             ports: string;
@@ -6348,6 +6373,8 @@ export interface operations {
                             port_set_ids?: string[];
                             settings?: {
                                 backend: string;
+                                /** @description Identify web and TLS services on observed open endpoints. */
+                                banner_discovery?: boolean;
                                 cleanup_timeout: string;
                                 instance_type: string;
                                 ports?: string;
@@ -7053,6 +7080,8 @@ export interface operations {
                             revision: number;
                             settings?: {
                                 backend?: string;
+                                /** @description Identify web and TLS services on observed open endpoints. */
+                                banner_discovery?: boolean;
                                 cleanup_timeout?: string;
                                 instance_type?: string;
                                 ports?: string;
@@ -8573,6 +8602,7 @@ export interface operations {
                     "application/vnd.api+json": {
                         data: {
                             attributes: {
+                                banner_discovery?: components["schemas"]["BannerDiscovery"];
                                 coverage: string;
                                 /** Format: int64 */
                                 first_seen: number;

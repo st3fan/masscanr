@@ -143,6 +143,11 @@ function PreflightReview({ preflight }: { preflight: ScanPreflight }) {
         ) : null}
         <Detail label="Ports">{cfg.Ports?.join(', ') || 'None'}</Detail>
         <Detail label="Backend">{cfg.Backend}</Detail>
+        {!!cfg.BannerEndpointLimit && (
+          <Detail label="Banner discovery">
+            HTTP, HTTPS, and TLS on up to {cfg.BannerEndpointLimit} observed open endpoints
+          </Detail>
+        )}
         <Detail label="Provider">{cfg.Provider}</Detail>
         <Detail label="Region">{cfg.Region}</Detail>
         <Detail label="Instance type">{cfg.InstanceType}</Detail>

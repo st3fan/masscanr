@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"reflect"
 	"slices"
 	"strconv"
@@ -116,6 +117,7 @@ func (c *Controller) RunSharded(ctx context.Context, cfg scan.Config, out io.Wri
 		}
 	}
 	result := newResults(journal, cfg, c.ResultSink)
+	result.banners = newBannerDiscovery(c.Runner, c.ResultSink, c.Epoch, cfg.BannerEndpointLimit)
 	result.count = resume.Found
 	result.counts = make(map[int]uint64, len(resume.Counts))
 	for shard, count := range resume.Counts {
@@ -375,12 +377,16 @@ func (c *Controller) runSlot(ctx context.Context, cfg scan.Config, manifest scan
 		if err == nil {
 			err = ctx.Err()
 		}
+		var candidates []netip.AddrPort
 		if err == nil {
 			var lastProgress time.Time
 			var lastFinding time.Time
 			err = c.Runner.Scan(ctx, worker, plan, func(f scan.Finding) error {
 				if acceptErr := result.acceptSharded(unit, lease.Attempt, f); acceptErr != nil {
 					return acceptErr
+				}
+				if result.banners != nil {
+					candidates = result.banners.candidate(candidates, f)
 				}
 				if time.Since(lastFinding) >= time.Second {
 					lastFinding = time.Now()
@@ -437,6 +443,11 @@ func (c *Controller) runSlot(ctx context.Context, cfg scan.Config, manifest scan
 			completed++
 			_, totalDone, _ := journal.Stats()
 			notify(Event{Slot: slot, Shard: int(unit.Index), Attempt: lease.Attempt, ID: worker.ID, IP: worker.IP, State: "completed", AssignedShards: assigned, CompletedForSlot: completed, CompletedShards: totalDone, ShardCount: manifest.Count})
+			if len(candidates) > 0 {
+				result.banners.probe(ctx, worker, candidates, func() {
+					notify(Event{Slot: slot, ID: worker.ID, IP: worker.IP, State: "discovering", AssignedShards: assigned, CompletedForSlot: completed})
+				})
+			}
 			continue
 		}
 		if ctx.Err() != nil || lease.Attempt >= 3 {

@@ -348,7 +348,7 @@ func (a *API) patchScanPlan(c fiber.Ctx) error {
 			return problem(c, err)
 		}
 		for key, value := range in.Settings {
-			if _, ok := fields[key]; !ok {
+			if _, ok := fields[key]; !ok && key != "banner_discovery" {
 				return bad(c, fmt.Errorf("unknown scan plan setting %q", key))
 			}
 			fields[key] = value

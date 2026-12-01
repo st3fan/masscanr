@@ -121,6 +121,8 @@ type ScanPlanSettings struct {
 	InstanceType   string `json:"instance_type"`
 	Timeout        string `json:"timeout"`
 	CleanupTimeout string `json:"cleanup_timeout"`
+
+	BannerDiscovery bool `json:"banner_discovery,omitempty" doc:"Identify web and TLS services on observed open endpoints."`
 }
 
 func DefaultScanPlanSettings() ScanPlanSettings {
@@ -135,6 +137,9 @@ func (s ScanPlanSettings) Config(targetInputs []string) (scan.Config, controller
 	d := Definition{Targets: targetInputs, Backend: s.Backend, Ports: s.Ports, Workers: s.Workers, Rate: s.Rate, Region: s.Region, InstanceType: s.InstanceType, Timeout: s.Timeout, CleanupTimeout: s.CleanupTimeout}
 	c, timeouts, err := d.Config()
 	c.Provider = s.Provider
+	if s.BannerDiscovery {
+		c.BannerEndpointLimit = scan.MaxBannerEndpoints
+	}
 	if s.Provider == "digitalocean" {
 		c.Image = "fedora-44-x64"
 		c.SSHAuth = "per-run-ed25519"
@@ -175,4 +180,6 @@ type ScanResult struct {
 	OriginPrefix string     `json:"origin_prefix,omitempty"`
 	Coverage     string     `json:"coverage"`
 	Sample       bool       `json:"sample,omitempty"`
+
+	BannerDiscovery *scan.BannerDiscovery `json:"banner_discovery,omitempty"`
 }

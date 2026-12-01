@@ -15,6 +15,9 @@ Port Sets, and reusable ScanPlans. Use **Execute** on a plan to review scope and
 confirm a new run. Each plan shows its run history with links to results.
 Open an active run and choose **Stop scan** to interrupt worker setup or
 scanning. Worker cleanup continues and recorded findings remain available.
+Enable **Discover web and TLS services** on a scan plan to identify services
+on its observed open ports. The **Service** column in Scan results shows the
+recorded HTTP, HTTPS, and TLS evidence.
 The server has no built-in authentication; keep the dashboard on loopback or a
 private listener. See [frontend development](docs/frontend.md) for local build,
 API type generation, test commands, and component conventions.
