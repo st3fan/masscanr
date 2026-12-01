@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { VMHistoryEntry } from '@/api/client'
 import { AppLayout } from '@/components/layout'
 import { TargetsPage } from './targets'
+import { DashboardPage } from './dashboard'
 import { ResultsPage } from './results'
 import { RunDetailPage } from './runs'
 import { VMHistoryPage } from './vm-history'
@@ -529,4 +530,33 @@ it.each([
   renderRunDetail()
   expect(await screen.findByText(id)).toBeTruthy()
   expect(screen.queryByRole('link', { name: /open .* instance/i })).toBeNull()
+})
+
+it.each([0, 1234, null])('shows the overview count and its loading state (%s)', async (count) => {
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>((resolve) => {
+    finish = resolve
+  })
+  vi.stubGlobal('fetch', (path: string) =>
+    path === '/v1/scan-results/summary'
+      ? pending
+      : Promise.resolve(respond(path === '/healthz' ? { status: 'ready' } : { data: [] })),
+  )
+  renderPage(<DashboardPage />)
+  expect(screen.getByText('Loading…')).toBeTruthy()
+  finish(
+    count === null
+      ? respond({ errors: [] }, 503)
+      : respond({
+          data: {
+            type: 'result-summaries',
+            id: 'all-time',
+            attributes: { unique_open_ports: count },
+          },
+        }),
+  )
+  const card = screen.getByText('Open ports found (all time)').closest('[data-slot="card"]')!
+  await waitFor(() =>
+    expect(card.textContent).toContain(count === null ? 'Unavailable' : count.toLocaleString()),
+  )
 })

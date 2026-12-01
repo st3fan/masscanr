@@ -56,6 +56,24 @@ func TestLiveResultsDeduplicateAndExposeCoverage(t *testing.T) {
 	store := testStore(t)
 	run := reserveFixture(t, store, "masscan")
 	ctx := context.Background()
+	app := (&API{Store: store}).Handler()
+	checkSummary := func(want int64) {
+		t.Helper()
+		response := request(app, "GET", "/v1/scan-results/summary", "")
+		var doc struct {
+			Data struct {
+				Type       string
+				ID         string
+				Attributes struct {
+					Count *int64 `json:"unique_open_ports"`
+				}
+			}
+		}
+		if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &doc) != nil || doc.Data.Type != "result-summaries" || doc.Data.ID != "all-time" || doc.Data.Attributes.Count == nil || *doc.Data.Attributes.Count != want {
+			t.Fatalf("want summary %d, got %d %s", want, response.Code, response.Body)
+		}
+	}
+	checkSummary(0)
 	sink := store.ResultSink(run.ID, run.TargetID)
 	first, last := resultFinding(1), resultFinding(math.MaxUint64)
 	if err := sink.WriteBatch(ctx, 10, []scanfile.Finding{first, last}); err != nil {
@@ -75,7 +93,7 @@ func TestLiveResultsDeduplicateAndExposeCoverage(t *testing.T) {
 	if err != nil || coverage.State != "live" || coverage.Checkpoint != 20 {
 		t.Fatal(coverage, err)
 	}
-	app := (&API{Store: store}).Handler()
+	checkSummary(1)
 	response := request(app, "GET", "/v1/scan-results?filter[run_id]="+run.ID+"&filter[port]=80", "")
 	var listed []ScanResult
 	if response.Code != 200 || decodeTestList(response.Body.Bytes(), &listed) != nil || len(listed) != 1 || listed[0].Observations != 3 || !strings.Contains(response.Body.String(), `"coverage"`) {
@@ -91,6 +109,7 @@ func TestLiveResultsDeduplicateAndExposeCoverage(t *testing.T) {
 	if err := store.ResultSink(second.ID, second.TargetID).WriteBatch(ctx, 10, []scanfile.Finding{first}); err != nil {
 		t.Fatal(err)
 	}
+	checkSummary(1)
 	page := request(app, "GET", "/v1/scan-results?filter[target_id]="+run.TargetID+"&limit=1", "")
 	var pageDoc struct {
 		Links map[string]string `json:"links"`
@@ -144,6 +163,13 @@ func TestLiveResultsDeduplicateAndExposeCoverage(t *testing.T) {
 	if w := request(app, "GET", "/v1/scan-results?sort=unknown", ""); w.Code != 400 {
 		t.Fatal(w.Code, w.Body)
 	}
+	otherPort, otherIP := first, first
+	otherPort.Port = 443
+	otherIP.IP = netip.MustParseAddr("192.0.2.2")
+	if err := store.ResultSink(second.ID, second.TargetID).WriteBatch(ctx, 20, []scanfile.Finding{otherPort, otherIP}); err != nil {
+		t.Fatal(err)
+	}
+	checkSummary(3)
 }
 
 func journalForRun(t *testing.T, run Run) []byte {

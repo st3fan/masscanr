@@ -62,6 +62,11 @@ export const queries = {
       queryKey: ['vm-history', limit, after],
       queryFn: ({ signal }) => api.vmHistory({ limit, after }, signal),
     }),
+  resultSummary: () =>
+    queryOptions({
+      queryKey: ['result-summary'],
+      queryFn: ({ signal }) => api.resultSummary(signal),
+    }),
   results: (params: Record<string, string | number | undefined>) =>
     queryOptions({
       queryKey: ['results', params],

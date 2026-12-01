@@ -9,6 +9,14 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
+func (a *API) getResultSummary(c fiber.Ctx) error {
+	summary, err := a.Store.ResultSummary(c.Context())
+	if err != nil {
+		return problem(c, err)
+	}
+	return respondJSONAPI(c, 200, summary)
+}
+
 func (a *API) listScanResults(c fiber.Ctx) error {
 	limit, err := resourceLimit(c)
 	if err != nil {

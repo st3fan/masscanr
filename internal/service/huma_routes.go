@@ -265,6 +265,8 @@ func resourceTypeForPath(path, operationID string) string {
 		return "regions"
 	case "listInstanceTypes":
 		return "instance-types"
+	case "getResultSummary":
+		return "result-summaries"
 	case "inspectRun":
 		return "inspections"
 	case "listRunWorkers":
