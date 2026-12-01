@@ -112,6 +112,7 @@ func (a *API) Handler() *fiber.App {
 	a.register("PATCH", portSetsPath+"/:id", "updatePortSet", "Update or archive a port set", PortSet{}, a.patchPortSet)
 	a.register("POST", "/v1/scan-plans", "createScanPlan", "Create a reusable scan plan", ScanPlan{}, a.createScanPlan)
 	a.register("GET", "/v1/scan-plans", "listScanPlans", "List scan plans", ScanPlan{}, a.listScanPlans)
+	a.register("GET", "/v1/scan-results/summary", "getResultSummary", "Count distinct open IP and port pairs across scan history", ResultSummary{}, a.getResultSummary)
 	a.register("GET", "/v1/scan-results", "listScanResults", "List positive open port observations", ScanResult{}, a.listScanResults)
 	a.register("GET", "/v1/scan-plans/:id", "getScanPlan", "Get a scan plan", ScanPlan{}, a.getScanPlan)
 	a.register("POST", "/v1/scan-plans/:id/preflight", "preflightScanPlan", "Resolve and freeze a scan preflight", Plan{}, a.preflightScanPlan)

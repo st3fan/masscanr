@@ -92,6 +92,8 @@ func resourceType(c fiber.Ctx, v any) string {
 		return "port-sets"
 	case ScanPlan:
 		return "scan-plans"
+	case ResultSummary:
+		return "result-summaries"
 	case ScanResult:
 		return "scan-results"
 	case RunWorker:

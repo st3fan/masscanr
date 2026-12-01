@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Activity, Blocks, CircleDot, Target } from 'lucide-react'
+import { Activity, Blocks, CircleDot, Network, Target } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { queries } from '@/api/queries'
 import { api } from '@/api/client'
@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 
 export function DashboardPage() {
+  const summary = useQuery(queries.resultSummary())
   const targets = useQuery(queries.targets(100))
   const plans = useQuery(queries.plans(100))
   const runs = useQuery(queries.runs(8))
@@ -27,7 +28,19 @@ export function DashboardPage() {
         title="Overview"
         description="Configured scope, scan plans, and recent execution activity from the private server."
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+        <MetricCard
+          label="Open ports found (all time)"
+          value={
+            summary.isPending
+              ? 'Loading…'
+              : summary.isError
+                ? 'Unavailable'
+                : summary.data.data.attributes.unique_open_ports.toLocaleString()
+          }
+          detail="Unique IP and port pairs"
+          icon={<Network className="size-4" />}
+        />
         <MetricCard
           label="Targets"
           value={targets.data?.data.length ?? '—'}

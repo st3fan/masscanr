@@ -17,6 +17,8 @@ export type ListInstanceTypes =
   operations['listInstanceTypes']['responses'][200]['content']['application/vnd.api+json']
 export type ListRuns =
   operations['listRuns']['responses'][200]['content']['application/vnd.api+json']
+type ResultSummary =
+  operations['getResultSummary']['responses'][200]['content']['application/vnd.api+json']
 export type ListResults =
   operations['listScanResults']['responses'][200]['content']['application/vnd.api+json']
 export type ListRunWorkers =
@@ -365,6 +367,8 @@ export const api = {
       true,
       signal,
     ),
+  resultSummary: (signal?: AbortSignal) =>
+    request<ResultSummary>('/v1/scan-results/summary', 'result-summaries', false, signal),
   results: (query?: Record<string, string | number | undefined>, signal?: AbortSignal) =>
     request<ListResults>(url('/v1/scan-results', query), 'scan-results', true, signal),
   vmHistory: (query?: Record<string, string | number | undefined>, signal?: AbortSignal) =>

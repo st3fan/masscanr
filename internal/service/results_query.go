@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+type ResultSummary struct {
+	ID              string `json:"id"`
+	UniqueOpenPorts int64  `json:"unique_open_ports"`
+}
+
+func (s *Store) ResultSummary(ctx context.Context) (ResultSummary, error) {
+	summary := ResultSummary{ID: "all-time"}
+	err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM (SELECT DISTINCT ip, port FROM masscanr.scan_results) AS endpoints`).Scan(&summary.UniqueOpenPorts)
+	return summary, err
+}
+
 type ResultFilter struct {
 	RunID    string
 	TargetID string

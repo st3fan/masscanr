@@ -28,6 +28,7 @@ var applicationRoutes = []string{
 	"GET /v1/scan-plans/:id",
 	"GET /v1/scan-plans/:id/runs",
 	"GET /v1/scan-results",
+	"GET /v1/scan-results/summary",
 	"GET /v1/targets",
 	"GET /v1/targets/:id",
 	"GET /v1/targets/by-name/:name",
