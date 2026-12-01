@@ -292,6 +292,10 @@ func applyShardedEvent(r *Run, e controller.Event, now time.Time) {
 			switch slot.State {
 			case "scanning", "retrying":
 				phase = "scanning"
+			case "discovering":
+				if phase != "scanning" {
+					phase = "discovering"
+				}
 			case "preparing", "ready":
 				if phase == "provisioning" {
 					phase = "preparing"

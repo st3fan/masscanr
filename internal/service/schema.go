@@ -199,6 +199,13 @@ CREATE TABLE IF NOT EXISTS masscanr.scan_results (
 );
 CREATE INDEX IF NOT EXISTS scan_results_target_ip_port ON masscanr.scan_results(target_id, ip, port);
 CREATE INDEX IF NOT EXISTS scan_results_ip_port ON masscanr.scan_results(ip, port);
+CREATE TABLE IF NOT EXISTS masscanr.banner_observations (
+    run_id text NOT NULL REFERENCES masscanr.runs(id),
+    ip inet NOT NULL CHECK (family(ip) = 4),
+    port integer NOT NULL CHECK (port BETWEEN 1 AND 65535),
+    data jsonb NOT NULL CHECK (jsonb_typeof(data) = 'object'),
+    PRIMARY KEY (run_id, ip, port)
+);
 `
 
 func initDomainSchema(ctx context.Context, tx pgx.Tx) error {

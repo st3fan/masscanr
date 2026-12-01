@@ -38,6 +38,8 @@ type Config struct {
 	Rate             uint64
 	Region           string
 	InstanceType     string
+
+	BannerEndpointLimit int `json:"BannerEndpointLimit,omitempty"`
 }
 
 func Defaults() Config {
@@ -116,6 +118,9 @@ func (c Config) Validate() error {
 
 // ValidateOptions checks local settings before any target resolution.
 func (c Config) ValidateOptions() error {
+	if c.BannerEndpointLimit < 0 || c.BannerEndpointLimit > MaxBannerEndpoints {
+		return fmt.Errorf("invalid banner discovery limit")
+	}
 	if c.Provider != "" && c.Provider != "vultr" && c.Provider != "digitalocean" {
 		return fmt.Errorf("unsupported provider %q", c.Provider)
 	}

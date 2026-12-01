@@ -32,6 +32,7 @@ type Draft = {
   rate: string
   timeout: string
   cleanupTimeout: string
+  bannerDiscovery: boolean
 }
 
 const defaultDraft: Draft = {
@@ -46,6 +47,7 @@ const defaultDraft: Draft = {
   rate: '1000',
   timeout: '24h',
   cleanupTimeout: '5m',
+  bannerDiscovery: false,
 }
 
 function settingsFromDraft(draft: Draft): Omit<ScanPlanSettings, 'ports'> {
@@ -127,6 +129,7 @@ function PlanForm({
           rate: String(saved.rate),
           timeout: saved.timeout,
           cleanupTimeout: saved.cleanup_timeout,
+          bannerDiscovery: saved.banner_discovery ?? false,
         }
       : defaultDraft,
   )
@@ -217,7 +220,7 @@ function PlanForm({
           name,
           target_name: targetName,
           port_set_ids: draft.portSetIDs,
-          settings,
+          settings: draft.bannerDiscovery ? { ...settings, banner_discovery: true } : settings,
         })
       const changes: UpdateScanPlanAttributes = { revision: plan.attributes.revision }
       if (name !== plan.attributes.name) changes.name = name
@@ -230,6 +233,8 @@ function PlanForm({
           Object.assign(changedSettings, { [key]: settings[key] })
         }
       }
+      if (draft.bannerDiscovery !== (saved?.banner_discovery ?? false))
+        changedSettings.banner_discovery = draft.bannerDiscovery
       if (Object.keys(changedSettings).length) changes.settings = changedSettings
       if (Object.keys(changes).length === 1) throw new Error('No changes to save.')
       return api.updatePlan(plan.id, changes)
@@ -479,6 +484,21 @@ function PlanForm({
               onChange={(v) => change('cleanupTimeout', v)}
               hint="Go duration, such as 5m."
             />
+          </div>
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={draft.bannerDiscovery}
+                aria-describedby="plan-banner-help"
+                onChange={(event) => change('bannerDiscovery', event.target.checked)}
+              />
+              Discover web and TLS services
+            </label>
+            <p id="plan-banner-help" className="text-xs text-muted-foreground">
+              Check observed open ports for HTTP, HTTPS, and TLS metadata before workers shut down.
+            </p>
           </div>
           {(regions.error || instanceTypes.error) && (
             <p role="status" className="rounded-lg border bg-muted p-3 text-sm">

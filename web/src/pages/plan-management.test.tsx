@@ -204,6 +204,32 @@ it('keeps saved placement and allows an unrelated edit when its catalog fails', 
   expect(JSON.parse(patch?.[1].body).data.attributes).toEqual({ revision: 1, name: 'Evening' })
 })
 
+it.each([false, true])('saves the banner discovery toggle from %s', async (enabled) => {
+  const initial = plan()
+  const saved = {
+    ...initial,
+    attributes: { ...initial.attributes, settings: { ...settings, banner_discovery: enabled } },
+  }
+  const fetch = vi.fn().mockImplementation((path: string, options?: RequestInit) => {
+    if (catalog(path)) return Promise.resolve(catalog(path))
+    if (path === '/v1/targets/t-1') return Promise.resolve(reply({ data: target }))
+    if (options?.method === 'PATCH') return Promise.resolve(reply({ data: plan(2) }))
+    return Promise.resolve(reply({ data: saved }))
+  })
+  vi.stubGlobal('fetch', fetch)
+  renderRoute('/scan-plans/p-1/edit', <PlanEditPage />)
+  const checkbox = await screen.findByRole('checkbox', { name: 'Discover web and TLS services' })
+  expect(checkbox).toHaveProperty('checked', enabled)
+  await userEvent.click(checkbox)
+  await userEvent.click(screen.getByRole('button', { name: 'Save scan plan' }))
+  await screen.findByText('Scan plan saved')
+  const patch = fetch.mock.calls.find(([, options]) => options?.method === 'PATCH')
+  expect(JSON.parse(patch?.[1].body).data.attributes).toEqual({
+    revision: 1,
+    settings: { banner_discovery: !enabled },
+  })
+})
+
 it('preserves a draft after a revision conflict', async () => {
   const fetch = vi.fn().mockImplementation((path: string, options?: RequestInit) => {
     if (catalog(path)) return Promise.resolve(catalog(path))

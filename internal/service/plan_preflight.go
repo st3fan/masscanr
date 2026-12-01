@@ -94,7 +94,7 @@ func (a *API) preflightScanPlan(c fiber.Ctx) error {
 		ExpiresAt: time.Now().UTC().Add(10 * time.Minute),
 		Config:    cfg, Timeouts: timeouts, Workload: workload,
 		ShardCount: manifest.Count, EffectiveWorkers: min(cfg.Workers, int(manifest.Count)), MaxProbesPerShard: scan.MaxProbesPerShard,
-		RequiresConfirmation: workload.RequiresConfirmation(),
+		RequiresConfirmation: workload.RequiresConfirmation() || cfg.BannerEndpointLimit > 0,
 	}
 	freezePortSets(&preflight, plan.portSets)
 	err = a.Store.tx(c.Context(), func(tx pgx.Tx) error {

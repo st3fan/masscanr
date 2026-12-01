@@ -25,6 +25,7 @@ type results struct {
 	counts      map[int]uint64
 	persist     ResultSink
 	pending     []scanfile.Finding
+	banners     *bannerDiscovery
 }
 
 func (r *results) countFor(shard int) uint64 {

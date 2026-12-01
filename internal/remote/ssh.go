@@ -28,10 +28,11 @@ type Runner interface {
 }
 
 type SSH struct {
-	Port       string
-	RetryDelay time.Duration
-	mu         sync.Mutex
-	keys       map[string][]byte
+	Port        string
+	RetryDelay  time.Duration
+	mu          sync.Mutex
+	keys        map[string][]byte
+	bannerTools map[[2]string]bool
 }
 
 func NewSSH() *SSH {
